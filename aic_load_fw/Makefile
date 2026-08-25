@@ -28,6 +28,7 @@ CONFIG_PLATFORM_UBUNTU ?= y
 
 CONFIG_AIC_LOADFW_SUPPORT = m
 MODULE_NAME = aic_load_fw
+ccflags-y += -Wno-implicit-fallthrough -Wno-missing-prototypes -Wno-missing-declarations
 # CONFIG_AIC_FW_PATH = "/vendor/etc/firmware"
 # export CONFIG_AIC_FW_PATH
 

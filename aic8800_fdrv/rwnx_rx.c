@@ -1362,7 +1362,12 @@ static void rwnx_rx_add_rtap_hdr(struct rwnx_hw* rwnx_hw,
         while ((pos - (u8 *)rtap) & 1)
             pos++;
         rtap->it_present |= cpu_to_le32(1 << IEEE80211_RADIOTAP_HE);
-        memcpy(pos, &he, sizeof(he));
+        put_unaligned(he.data1, pos);
+        put_unaligned(he.data2, pos + 2);
+        put_unaligned(he.data3, pos + 4);
+        put_unaligned(he.data4, pos + 6);
+        put_unaligned(he.data5, pos + 8);
+        put_unaligned(he.data6, pos + 10);
         pos += sizeof(he);
     }
 
