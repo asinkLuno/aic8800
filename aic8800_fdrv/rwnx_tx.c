@@ -1334,6 +1334,7 @@ int intf_tx(struct rwnx_hw *priv,struct msg_buf *msg)
 #endif
 	sw_txhdr->raw_frame = 0;
 	sw_txhdr->fixed_rate = 0;
+	sw_txhdr->cookie = 0;
 
 	// Fill-in the descriptor
 	memcpy(&desc->host.eth_dest_addr, eth_t.h_dest, ETH_ALEN);
@@ -1550,6 +1551,7 @@ netdev_tx_t rwnx_start_xmit(struct sk_buff *skb, struct net_device *dev)
 #endif
     sw_txhdr->raw_frame = 0;
     sw_txhdr->fixed_rate = 0;
+    sw_txhdr->cookie = 0;
     // Fill-in the descriptor
     memcpy(&desc->host.eth_dest_addr, eth_t.h_dest, ETH_ALEN);
     memcpy(&desc->host.eth_src_addr, eth_t.h_source, ETH_ALEN);
@@ -1635,7 +1637,11 @@ free:
  */
 
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
+int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
+                         struct cfg80211_mgmt_tx_params *params, bool offchan,
+                         u64 cookie)
+#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
 int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
                          struct cfg80211_mgmt_tx_params *params, bool offchan,
                          u64 *cookie)
@@ -1662,6 +1668,11 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
     int nx_off_chan_txq_idx = NX_OFF_CHAN_TXQ_IDX;
     struct rwnx_txq *txq;
     bool robust;
+    #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
+    u64 cookie_val = cookie;
+    #else
+    u64 cookie_val = 0;
+    #endif
     #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
     const u8 *buf = params->buf;
     size_t len = params->len;
@@ -1703,7 +1714,10 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
         return -ENOMEM;
     }
 
+    #if (LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0))
     *cookie = (unsigned long)skb;
+    cookie_val = *cookie;
+    #endif
 
     /*
      * Move skb->data pointer in order to reserve room for rwnx_txhdr
@@ -1781,6 +1795,7 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
 #endif
     sw_txhdr->raw_frame = 0;
     sw_txhdr->fixed_rate = 0;
+    sw_txhdr->cookie = cookie_val;
     //----------------------------------------------------------------------
 
     /* Fill the Descriptor to be provided to the MAC SW */
@@ -1932,6 +1947,7 @@ void rwnx_probersp_work(struct work_struct *work)
 #endif
 	sw_txhdr->raw_frame = 0;
 	sw_txhdr->fixed_rate = 0;
+	sw_txhdr->cookie = 0;
 
 	desc = &sw_txhdr->desc;
 	desc->host.ethertype = 0;
@@ -2279,6 +2295,7 @@ netdev_tx_t rwnx_start_monitor_if_xmit(struct sk_buff *skb, struct net_device *d
     sw_txhdr->map_len = skb_mgmt->len - offsetof(struct rwnx_txhdr, hw_hdr);
     sw_txhdr->raw_frame = 1;
     sw_txhdr->fixed_rate = 1;
+    sw_txhdr->cookie = 0;
     sw_txhdr->rate_config = ((rate_fmt << FORMAT_MOD_TX_RCX_OFT) & FORMAT_MOD_TX_RCX_MASK) |
                             ((txsig_bw << BW_TX_RCX_OFT) & BW_TX_RCX_MASK) |
                             ((rate_idx << MCS_INDEX_TX_RCX_OFT) & MCS_INDEX_TX_RCX_MASK); // from radiotap
@@ -2385,12 +2402,24 @@ int rwnx_txdatacfm(void *pthis, void *host_id)
                        rwnx_txst.acknowledged);
 #endif
         /* Confirm transmission to CFG80211 */
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
+        /* Only report frames that cfg80211 asked us to transmit; the cookie
+         * is 0 for internally generated frames (e.g. band steering responses). */
+        if (sw_txhdr->cookie)
+            cfg80211_mgmt_tx_status(&sw_txhdr->rwnx_vif->wdev,
+                                    sw_txhdr->cookie,
+                                    (skb->data + sw_txhdr->headroom),
+                                    sw_txhdr->frame_len,
+                                    rwnx_txst.acknowledged,
+                                    GFP_ATOMIC);
+#else
         cfg80211_mgmt_tx_status(&sw_txhdr->rwnx_vif->wdev,
                                 (unsigned long)skb,
                                 (skb->data + sw_txhdr->headroom),
                                 sw_txhdr->frame_len,
                                 rwnx_txst.acknowledged,
                                 GFP_ATOMIC);
+#endif
     } else if ((txq->idx != TXQ_INACTIVE) &&
                (rwnx_txst.retry_required || rwnx_txst.sw_retry_required)) {
         bool sw_retry = (rwnx_txst.sw_retry_required) ? true : false;

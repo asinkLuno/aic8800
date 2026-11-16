@@ -86,6 +86,11 @@
 #endif
 
 #define HIGH_KERNEL_VERSION5 KERNEL_VERSION(7, 0, 0)
+/* 7.2: remain_on_channel gained the rx_addr parameter */
+#define HIGH_KERNEL_VERSION6 KERNEL_VERSION(7, 2, 0)
+/* 7.3: cfg80211 ops cookies passed by value, probe_client -> probe_peer,
+ * cfg80211_probe_status() gained the link_id parameter */
+#define HIGH_KERNEL_VERSION7 KERNEL_VERSION(7, 3, 0)
 
 
 
@@ -344,6 +349,7 @@ struct apm_probe_sta {
        u8 sta_mac_addr[6];
        u8 vif_idx;
        u64 probe_id;
+       u64 cookie;                          /* cookie given by cfg80211 probe_peer */
        struct work_struct apmprobestaWork;
        struct workqueue_struct *apmprobesta_wq;
 };
@@ -664,6 +670,7 @@ struct rwnx_roc_elem {
     struct wireless_dev *wdev;
     struct ieee80211_channel *chan;
     unsigned int duration;
+    u64 cookie;                                 /* Cookie to report back to cfg80211 */
     /* Used to avoid call of CFG80211 callback upon expiration of RoC */
     bool mgmt_roc;
     /* Indicate if we have switch on the RoC channel */

@@ -124,6 +124,7 @@ struct rwnx_sw_txhdr {
     u8 hw_queue;
     u16 frame_len;
     u16 headroom;
+    u64 cookie;                 /* cfg80211 cookie of a mgmt frame (0 if none) */
 #ifdef CONFIG_RWNX_AMSDUS_TX
     struct rwnx_amsdu amsdu;
 #endif
@@ -154,7 +155,13 @@ struct rwnx_txhdr {
 
 u16 rwnx_select_txq(struct rwnx_vif *rwnx_vif, struct sk_buff *skb);
 netdev_tx_t rwnx_start_xmit(struct sk_buff *skb, struct net_device *dev);
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
+/* rwnx_defs.h includes this header before defining the HIGH_KERNEL_VERSIONx
+ * helpers, so use the literal version here. */
+#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
+int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
+                         struct cfg80211_mgmt_tx_params *params, bool offchan,
+                         u64 cookie);
+#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
 int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
                          struct cfg80211_mgmt_tx_params *params, bool offchan,
                          u64 *cookie);

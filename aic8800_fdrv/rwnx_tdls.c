@@ -768,15 +768,26 @@ rwnx_tdls_send_mgmt_packet_data(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_v
                       initiator, extra_ies, extra_ies_len, oper_class, chandef);
 
     if (action_code == WLAN_PUB_ACTION_TDLS_DISCOVER_RES) {
-        u64 cookie;
         #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
         struct cfg80211_mgmt_tx_params params;
 
+        memset(&params, 0, sizeof(params));
         params.len = skb->len;
         params.buf = skb->data;
-        ret = rwnx_start_mgmt_xmit(rwnx_vif, NULL, &params, false, &cookie);
+        #endif
+        #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
+        /* Internally generated frame: cfg80211 did not give us a cookie */
+        ret = rwnx_start_mgmt_xmit(rwnx_vif, NULL, &params, false, 0);
+        #elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
+        {
+            u64 cookie;
+            ret = rwnx_start_mgmt_xmit(rwnx_vif, NULL, &params, false, &cookie);
+        }
         #else
-        ret = rwnx_start_mgmt_xmit(rwnx_vif, NULL, NULL, false, 0, skb->data, skb->len, false, false, &cookie);
+        {
+            u64 cookie;
+            ret = rwnx_start_mgmt_xmit(rwnx_vif, NULL, NULL, false, 0, skb->data, skb->len, false, false, &cookie);
+        }
         #endif /* LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0) */
 
         return ret;
