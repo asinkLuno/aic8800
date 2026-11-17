@@ -4645,10 +4645,16 @@ rwnx_cfg80211_remain_on_channel(struct wiphy *wiphy,
                             #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0)
                                 enum nl80211_channel_type channel_type,
                             #endif
-                            #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
-                                unsigned int duration, u64 cookie, const u8 *rx_addr)
+                            #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 2, 0))
+                                unsigned int duration,
+                                #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
+                                u64 cookie,
+                                #else
+                                u64 *cookie,
+                                #endif
+                                const u8 *rx_addr)
 #else
-                                unsigned int duration, u64 *cookie, const u8 *rx_addr)
+                                unsigned int duration, u64 *cookie)
 #endif
 {
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
