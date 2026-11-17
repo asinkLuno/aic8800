@@ -1,31 +1,21 @@
-# Build artifacts
+# Kbuild artifacts
 *.o
 *.ko
+*.d
 *.mod
 *.mod.c
 *.order
 *.symvers
 *.cmd
+.*.cmd
+.*.d
+.*.o.d
+.tmp_versions/
 
-# Module build directories
-aic8800_fdrv/*.o
-aic8800_fdrv/*.ko
-aic8800_fdrv/*.mod
-aic8800_fdrv/*.mod.c
-aic8800_fdrv/*.order
-aic8800_fdrv/*.symvers
-aic8800_fdrv/.module*
-aic8800_fdrv/.*.cmd
-
-aic_load_fw/*.o
-aic_load_fw/*.ko
-aic_load_fw/*.mod
-aic_load_fw/*.mod.c
-aic_load_fw/*.order
-aic_load_fw/*.symvers
-aic_load_fw/.module*
-aic_load_fw/.*.cmd
-
+# Kbuild bookkeeping at the repo root
 .module*
 .modules.order
 Module.symvers
+
+# Firmware blobs are not tracked; fetch them with tools/fetch-firmware.sh
+firmware/
