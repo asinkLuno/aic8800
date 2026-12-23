@@ -97,6 +97,7 @@ iw dev wlan0 link         # Connected to ... rx bitrate: ... HE-MCS
 ```
 aic_load_fw/      固件加载模块（Zero-CD 之后由 aic8800_fdrv 接手 DC/D80 系列）
 aic8800_fdrv/     主驱动模块（cfg80211/mac80211 侧）
+common/           两个模块共用的 md5、版本与调试头文件
 tools/            fetch-firmware.sh / install-firmware.sh / try-switch.sh
 install.sh        一键编译 + 安装 + 固件 + udev 规则
 ```
