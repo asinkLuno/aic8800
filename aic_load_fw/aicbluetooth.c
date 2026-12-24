@@ -1,9 +1,9 @@
 #include <linux/version.h>
+#include <linux/firmware.h>
 #include <linux/vmalloc.h>
 #include "aicbluetooth_cmds.h"
 #include "aicwf_usb.h"
 #include "aic_txrxif.h"
-#include "md5.h"
 #include "aicbluetooth.h"
 #include "aicwf_debug.h"
 
@@ -171,12 +171,8 @@ enum aicbsp_cpmode_type {
 
 #define AIC_HW_INFO 0x21
 
-#define FW_PATH_MAX 200
 /* Base directory for all AIC8800 firmware; per-chip subdirectories (aic8800D80, ...)
  * are appended by the loaders. */
-static const char *aic_default_fw_path = "/lib/firmware";
-char aic_fw_path[FW_PATH_MAX];
-module_param_string(aic_fw_path, aic_fw_path, FW_PATH_MAX, 0660);
 
 
 
@@ -269,151 +265,59 @@ void aic_bt_platform_deinit(struct aic_usb_dev *usbdev)
 	rwnx_cmd_mgr_deinit(&usbdev->cmd_mgr);
 }
 
-#define MD5(x) x[0],x[1],x[2],x[3],x[4],x[5],x[6],x[7],x[8],x[9],x[10],x[11],x[12],x[13],x[14],x[15]
-#define MD5PINRT "file md5:%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x\r\n"
-
-/* Firmware subdirectory under aic_fw_path for the chips whose firmware this
- * module downloads. Returns NULL for chips handled by aic8800_fdrv instead. */
-static const char *aic_chip_fw_dir(int chipid)
+/*
+ * Load a firmware blob through the kernel firmware loader.
+ * request_firmware() reads the file from a usermode helper in init's mount
+ * namespace, so it also works from the USB probe kernel thread at boot, where
+ * filp_open() resolves against the initramfs root and returns -ENOENT.
+ */
+static int aic_load_firmware(u32 **fw_buf, const char *name, struct aic_usb_dev *usb_dev)
 {
-	switch (chipid) {
-	case PRODUCT_ID_AIC8800:
-		return "aic8800";
-	case PRODUCT_ID_AIC8800D80:
-		return "aic8800D80";
-	case PRODUCT_ID_AIC8800D80X2:
-		return "aic8800D80X2";
-	default:
-		return NULL;
-	}
-}
-
-static int aic_load_firmware(u32 ** fw_buf, const char *name, struct device *device)
-{
-
-    void *buffer=NULL;
-    char *path=NULL;
-    struct file *fp=NULL;
-    int size = 0, len=0;//, i=0;
-    ssize_t rdlen=0;
-    //u32 *src=NULL, *dst = NULL;
-	MD5_CTX md5;
-	unsigned char decrypt[16];
-    struct aicwf_bus *bus_if = dev_get_drvdata(device);
-    struct aic_usb_dev *usb_dev = bus_if->bus_priv.usb;
+    const struct firmware *fw;
     const char *fw_dir;
+    char path[64];
+    void *buffer;
+    int err;
 
-    fw_dir = aic_chip_fw_dir(usb_dev->chipid);
-    if (!fw_dir) {
-        printk("%s: unknown chipid %d\n", __func__, usb_dev->chipid);
+    switch (usb_dev->chipid) {
+    case PRODUCT_ID_AIC8800:    fw_dir = "aic8800";    break;
+    case PRODUCT_ID_AIC8800D80:   fw_dir = "aic8800D80";   break;
+    case PRODUCT_ID_AIC8800D80X2: fw_dir = "aic8800D80X2"; break;
+    default:                    fw_dir = NULL;         break;
+    }
+    if (!fw_dir || snprintf(path, sizeof(path), "%s/%s", fw_dir, name) >= sizeof(path)) {
+        printk("%s: cannot map %s for chipid %d\n", __func__, name, usb_dev->chipid);
         *fw_buf = NULL;
-        return -1;
+        return -EINVAL;
     }
 
-    /* get the firmware path */
-    path = __getname();
-    if (!path){
-            *fw_buf=NULL;
-            return -1;
+    err = request_firmware(&fw, path, usb_dev->dev);
+    if (err) {
+        printk("%s: %s: request_firmware failed: %d\n", __func__, name, err);
+        *fw_buf = NULL;
+        return err;
     }
 
-    len = snprintf(path, FW_PATH_MAX, "%s/%s/%s", aic_fw_path, fw_dir, name);
-
-    if (len >= FW_PATH_MAX) {
-    	printk("%s: %s file's path too long\n", __func__, name);
-        *fw_buf=NULL;
-        __putname(path);
-        return -1;
+    buffer = vmalloc(fw->size);
+    if (!buffer) err = -ENOMEM;
+    else {
+        memcpy(buffer, fw->data, fw->size);
+        *fw_buf = buffer;
     }
-
-    printk("%s :firmware path = %s  \n", __func__ ,path);
-
-
-    /* open the firmware file */
-    fp=filp_open(path, O_RDONLY, 0);
-    if(IS_ERR(fp) || (!fp)){
-            printk("%s: %s file failed to open\n", __func__, name);
-            if(IS_ERR(fp))
-		printk("is_Err\n");
-	if((!fp))
-		printk("null\n");
-	*fw_buf=NULL;
-            __putname(path);
-            fp=NULL;
-            return -1;
-    }
-
-    size = i_size_read(file_inode(fp));
-    if(size<=0){
-            printk("%s: %s file size invalid %d\n", __func__, name, size);
-            *fw_buf=NULL;
-            __putname(path);
-            filp_close(fp,NULL);
-            fp=NULL;
-            return -1;
-}
-
-    /* start to read from firmware file */
-    buffer = vmalloc(size);
-    memset(buffer, 0, size);
-    if(!buffer){
-            *fw_buf=NULL;
-            __putname(path);
-            filp_close(fp,NULL);
-            fp=NULL;
-            return -1;
-    }
-
-
-    rdlen = kernel_read(fp, buffer, size, &fp->f_pos);
-
-    if(size != rdlen){
-            printk("%s: %s file rdlen invalid %d %d\n", __func__, name, (int)rdlen, size);
-            *fw_buf=NULL;
-            __putname(path);
-            filp_close(fp,NULL);
-            fp=NULL;
-            vfree(buffer);
-            buffer=NULL;
-            return -1;
-    }
-    if(rdlen > 0){
-            fp->f_pos += rdlen;
-            //printk("f_pos=%d\n", (int)fp->f_pos);
-    }
-
-
-
-    __putname(path);
-    filp_close(fp,NULL);
-    fp=NULL;
-    //vfree(buffer);
-    //buffer=NULL;
-    //*fw_buf = dst;
-	*fw_buf = (u32 *)buffer;
-
-	MD5Init(&md5);
-	//MD5Update(&md5, (unsigned char *)dst, size);
-	MD5Update(&md5, (unsigned char *)buffer, size);
-	MD5Final(&md5, decrypt);
-
-	printk(MD5PINRT, MD5(decrypt));
-
-    return size;
-
+    release_firmware(fw);
+    return err ? err : fw->size;
 }
 
 int rwnx_plat_bin_fw_upload_android(struct aic_usb_dev *usbdev, u32 fw_addr,
                                char *filename)
 {
-    struct device *dev = usbdev->dev;
     unsigned int i=0;
     int size;
     u32 *dst=NULL;
     int err=0;
 
     /* load aic firmware */
-    size = aic_load_firmware(&dst, filename, dev);
+    size = aic_load_firmware(&dst, filename, usbdev);
     if(size<=0){
             printk("wrong size of firmware file\n");
             vfree(dst);
@@ -456,7 +360,6 @@ extern int testmode;
 int rwnx_plat_flash_bin_upload_android(struct aic_usb_dev *usbdev, u32 fw_addr,
                                char *filename)
 {
-    struct device *dev = usbdev->dev;
     unsigned int i=0;
     int size;
     u32 *dst=NULL;
@@ -466,7 +369,7 @@ int rwnx_plat_flash_bin_upload_android(struct aic_usb_dev *usbdev, u32 fw_addr,
     u32 crc = ~0U;
 
     /* load aic firmware */
-    size = aic_load_firmware(&dst, filename, dev);
+    size = aic_load_firmware(&dst, filename, usbdev);
     flash_write_size = size;
     if(size<=0){
             printk("wrong size of firmware file\n");
@@ -603,13 +506,6 @@ int8_t rwnx_atoi(char *value){
 	return result;
 }
 
-void get_fw_path(char* fw_path){
-	if (strlen(aic_fw_path) > 0) {
-		memcpy(fw_path, aic_fw_path, strlen(aic_fw_path));
-	}else{
-		memcpy(fw_path, aic_default_fw_path, strlen(aic_default_fw_path));
-	}
-} 
 
 void set_testmode(int val){
 	testmode = val;
@@ -638,7 +534,6 @@ u32 get_flash_bin_crc(void)
     return flash_write_bin_crc;
 }
 
-EXPORT_SYMBOL(get_fw_path);
 
 EXPORT_SYMBOL(get_testmode);
 
@@ -835,7 +730,7 @@ int rwnx_plat_userconfig_upload_android(struct aic_usb_dev *usbdev, char *filena
 	printk("userconfig file path:%s \r\n", filename);
 
     /* load aic firmware */
-    size = aic_load_firmware(&dst, filename, dev);
+    size = aic_load_firmware(&dst, filename, usbdev);
     if(size <= 0){
             printk("wrong size of firmware file\n");
             vfree(dst);
@@ -885,7 +780,7 @@ struct aicbt_patch_table *aicbt_patch_table_alloc(struct aic_usb_dev *usbdev,con
 	uint8_t *p = NULL;
 
 	/* load aic firmware */
-	size = aic_load_firmware((u32 **)&rawdata, filename, dev);
+	size = aic_load_firmware((u32 **)&rawdata, filename, usbdev);
 
 	/* Copy the file on the Embedded side */
 	printk("### Upload %s fw_patch_table, size=%d\n", filename, size);
@@ -1097,7 +992,7 @@ int rwnx_plat_bin_fw_patch_table_upload_android(struct aic_usb_dev *usbdev, char
 	uint8_t *p = NULL;
 
     /* load aic firmware */
-    size = aic_load_firmware((u32 **)&rawdata, filename, dev);
+    size = aic_load_firmware((u32 **)&rawdata, filename, usbdev);
 
 	/* Copy the file on the Embedded side */
     printk("### Upload %s fw_patch_table, size=%d\n", filename, size);

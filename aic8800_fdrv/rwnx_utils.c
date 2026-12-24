@@ -14,9 +14,7 @@
 
 
 extern int get_testmode(void);
-extern void get_fw_path(char* fw_path);
 extern int testmode;
-extern char aic_fw_path[200];
 
 int rwnx_init_aic(struct rwnx_hw *rwnx_hw)
 {
@@ -25,8 +23,6 @@ int rwnx_init_aic(struct rwnx_hw *rwnx_hw)
     rwnx_cmd_mgr_init(rwnx_hw->cmd_mgr);
 
 	testmode = get_testmode();
-	memset(aic_fw_path, 0, 200);
-	get_fw_path(aic_fw_path);
 	
     return 0;
 }

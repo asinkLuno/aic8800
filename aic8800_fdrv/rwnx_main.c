@@ -463,7 +463,6 @@ int aicwf_dbg_level = LOGERROR|LOGINFO;
 module_param(aicwf_dbg_level, int, 0660);
 
 int testmode = 0;
-char aic_fw_path[200];
 
 void rwnx_skb_align_8bytes(struct sk_buff *skb){
 	int align __maybe_unused;

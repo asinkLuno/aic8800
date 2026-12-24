@@ -5,7 +5,6 @@
 #define FW_USERCONFIG_NAME_8800D80         "aic_userconfig_8800d80.txt"
 #define FW_POWERLIMIT_NAME_8800D80         "aic_powerlimit_8800d80.txt"
 
-extern char aic_fw_path[200];
 
 int rwnx_request_firmware_common(struct rwnx_hw *rwnx_hw,
 	u32** buffer, const char *filename);
@@ -38,7 +37,6 @@ int	rwnx_plat_userconfig_load_8800d80(struct rwnx_hw *rwnx_hw){
     u32 *dst=NULL;
     char *filename = FW_USERCONFIG_NAME_8800D80;
 
-            strlcat(aic_fw_path, "/aic8800D80", sizeof(aic_fw_path));
 
     AICWFDBG(LOGINFO, "userconfig file path:%s \r\n", filename);
 

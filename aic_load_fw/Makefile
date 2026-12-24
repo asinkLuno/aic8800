@@ -13,7 +13,6 @@ aic_load_fw-y := \
 	aicwf_rx_prealloc.o \
 	aicwf_txq_prealloc.o \
 	aicwf_usb.o \
-	../common/md5.o
 
 ccflags-y += -Wno-implicit-fallthrough -Wno-missing-prototypes -Wno-missing-declarations
 ccflags-y += -I$(src)/../common

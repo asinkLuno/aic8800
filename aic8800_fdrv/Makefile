@@ -30,7 +30,6 @@ aic8800_fdrv-y := \
 	rwnx_utils.o \
 	rwnx_wakelock.o \
 	usb_host.o \
-	../common/md5.o
 
 # Limits shared with the firmware's IPC layout.
 ccflags-y += -DNX_VIRT_DEV_MAX=4

@@ -22,7 +22,6 @@
 
 
 #include "aicwf_usb.h"
-#include "md5.h"
 #include "aicwf_compat_8800dc.h"
 #include "aicwf_compat_8800d80.h"
 #include "aicwf_compat_8800d80x2.h"
@@ -30,8 +29,6 @@
 
 struct rwnx_plat *g_rwnx_plat = NULL;
 
-#define FW_PATH_MAX_LEN 200
-extern char aic_fw_path[FW_PATH_MAX_LEN];
 
 //Parser state
 #define INIT 0
@@ -413,125 +410,65 @@ u8 get_region_index(char * name)
 
 
 
-#define MD5(x) x[0],x[1],x[2],x[3],x[4],x[5],x[6],x[7],x[8],x[9],x[10],x[11],x[12],x[13],x[14],x[15]
-#define MD5PINRT "file md5:%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x%02x\r\n"
-
+/*
+ * Load a firmware blob through the kernel firmware loader.
+ * request_firmware() reads the file from a usermode helper in init's mount
+ * namespace, so it also works from the USB probe kernel thread at boot, where
+ * filp_open() resolves against the initramfs root and returns -ENOENT.
+ */
 static int rwnx_load_firmware(u32 **fw_buf, const char *name, struct device *device)
 {
+    const struct firmware *fw;
+    void *buffer;
+    int err;
 
-    void *buffer = NULL;
-    char *path = NULL;
-    struct file *fp = NULL;
-    int size = 0, len = 0;// i = 0;
-    ssize_t rdlen = 0;
-    //u32 *src = NULL, *dst = NULL;
-	MD5_CTX md5;
-	unsigned char decrypt[16];
-
-    /* get the firmware path */
-    path = __getname();
-    if (!path) {
+    err = request_firmware(&fw, name, device);
+    if (err) {
+        AICWFDBG(LOGERROR, "%s: %s: request_firmware failed: %d\n", __func__, name, err);
         *fw_buf = NULL;
-        return -1;
+        return err;
     }
 
-	len = snprintf(path, FW_PATH_MAX_LEN, "%s/%s", aic_fw_path, name);
-
-    //len = snprintf(path, FW_PATH_MAX_LEN, "%s", name);
-    if (len >= FW_PATH_MAX_LEN) {
-        AICWFDBG(LOGERROR, "%s: %s file's path too long\n", __func__, name);
-        *fw_buf = NULL;
-        __putname(path);
-        return -1;
+    buffer = vmalloc(fw->size);
+    if (!buffer) err = -ENOMEM;
+    else {
+        memcpy(buffer, fw->data, fw->size);
+        *fw_buf = buffer;
     }
-
-    AICWFDBG(LOGINFO, "%s :firmware path = %s  \n", __func__, path);
-
-    /* open the firmware file */
-    fp = filp_open(path, O_RDONLY, 0);
-    if (IS_ERR_OR_NULL(fp)) {
-        AICWFDBG(LOGERROR, "%s: %s file failed to open\n", __func__, name);
-        *fw_buf = NULL;
-        __putname(path);
-        fp = NULL;
-        return -1;
-    }
-
-    size = i_size_read(file_inode(fp));
-    if (size <= 0) {
-        AICWFDBG(LOGERROR, "%s: %s file size invalid %d\n", __func__, name, size);
-        *fw_buf = NULL;
-        __putname(path);
-        filp_close(fp, NULL);
-        fp = NULL;
-        return -1;
-    }
-
-    /* start to read from firmware file */
-    buffer = vmalloc(size);
-    if (!buffer) {
-        *fw_buf = NULL;
-        __putname(path);
-        filp_close(fp, NULL);
-        fp = NULL;
-        return -1;
-    }
-
-    rdlen = kernel_read(fp, buffer, size, &fp->f_pos);
-
-    if (size != rdlen) {
-        AICWFDBG(LOGERROR, "%s: %s file rdlen invalid %d\n", __func__, name, (int)rdlen);
-        *fw_buf = NULL;
-        __putname(path);
-        filp_close(fp, NULL);
-        fp = NULL;
-        vfree(buffer);
-        buffer = NULL;
-        return -1;
-    }
-    if (rdlen > 0) {
-        fp->f_pos += rdlen;
-    }
-
-
-    __putname(path);
-    filp_close(fp, NULL);
-    fp = NULL;
-    //vfree(buffer);
-    //buffer = NULL;
-    *fw_buf = (u32*)buffer;
-
-	MD5Init(&md5);
-	MD5Update(&md5, (unsigned char *)buffer, size);
-	MD5Final(&md5, decrypt);
-
-	AICWFDBG(LOGINFO, MD5PINRT, MD5(decrypt));
-
-    return size;
+    release_firmware(fw);
+    return err ? err : fw->size;
 }
-
-static void rwnx_restore_firmware(u32 **fw_buf)
-{
-    vfree(*fw_buf);
-    *fw_buf = NULL;
-}
-
 
 /* buffer is allocated by kzalloc */
 int rwnx_request_firmware_common(struct rwnx_hw *rwnx_hw, u32** buffer, const char *filename)
 {
-    int size;
+    const char *fw_dir;
+    char path[64];
 
-    AICWFDBG(LOGINFO, "### Load file %s\n", filename);
+    switch (rwnx_hw->usbdev->chipid) {
+    case PRODUCT_ID_AIC8800DC:
+    case PRODUCT_ID_AIC8800DW:    fw_dir = "aic8800DC";   break;
+    case PRODUCT_ID_AIC8800D81:   fw_dir = "aic8800D80";  break;
+    case PRODUCT_ID_AIC8800D81X2:
+    case PRODUCT_ID_AIC8800D89X2: fw_dir = "aic8800D80X2"; break;
+    default:
+        AICWFDBG(LOGERROR, "%s: no firmware directory for chipid %d\n", __func__, rwnx_hw->usbdev->chipid);
+        *buffer = NULL;
+        return -EINVAL;
+    }
+    if (snprintf(path, sizeof(path), "%s/%s", fw_dir, filename) >= sizeof(path)) {
+        *buffer = NULL;
+        return -ENAMETOOLONG;
+    }
 
-    size = rwnx_load_firmware(buffer, filename, NULL);
-
-    return size;
+    AICWFDBG(LOGINFO, "### Load file %s\n", path);
+    return rwnx_load_firmware(buffer, path, rwnx_hw->dev);
 }
 
 void rwnx_release_firmware_common(u32** buffer)
 {
-    rwnx_restore_firmware(buffer);
+    vfree(*buffer);
+    *buffer = NULL;
 }
 
 
@@ -617,7 +554,6 @@ static int rwnx_plat_patch_load(struct rwnx_hw *rwnx_hw)
 
     if(rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800DC ||
         rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800DW){
-        strlcat(aic_fw_path, "/aic8800DC", sizeof(aic_fw_path));
         AICWFDBG(LOGINFO, "testmode=%d\n", testmode);
         if (chip_sub_id == 0) {
             if (testmode == FW_NORMAL_MODE) {

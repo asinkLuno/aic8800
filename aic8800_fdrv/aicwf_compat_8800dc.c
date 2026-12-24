@@ -1822,7 +1822,6 @@ int aicwf_set_rf_config_8800dc(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_c
 	return 0 ;
 }
 
-extern char aic_fw_path[200];
 
 int aicwf_plat_patch_load_8800dc(struct rwnx_hw *rwnx_hw)
 {
