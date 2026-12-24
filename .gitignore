@@ -19,3 +19,6 @@ Module.symvers
 
 # Firmware blobs are not tracked; fetch them with tools/fetch-firmware.sh
 firmware/
+
+# Python bytecode
+__pycache__/
