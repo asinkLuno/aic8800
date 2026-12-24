@@ -3209,7 +3209,15 @@ static int rwnx_cfg80211_set_power_mgmt(struct wiphy *wiphy,
                                         struct net_device *dev,
                                         bool enabled, int timeout)
 {
-    return 0;
+    struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
+
+    RWNX_DBG(RWNX_FN_ENTRY_STR);
+
+    if (!rwnx_hw->vif_started)
+        return -EIO;
+
+    return rwnx_send_me_set_ps_mode(rwnx_hw,
+                                    enabled ? MM_PS_MODE_ON_DYN : MM_PS_MODE_OFF);
 }
 
 
