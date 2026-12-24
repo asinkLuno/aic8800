@@ -17,99 +17,13 @@
 
 #include <linux/tracepoint.h>
 #include "rwnx_defs.h"
-#ifndef CONFIG_RWNX_FHOST
 #include "rwnx_tx.h"
-#endif
 #include "rwnx_compat.h"
 
 /*****************************************************************************
  * TRACE function for MGMT TX (FULLMAC)
  ****************************************************************************/
-#ifdef CONFIG_RWNX_FULLMAC
 #include "linux/ieee80211.h"
-#if defined(CONFIG_TRACEPOINTS) && defined(CREATE_TRACE_POINTS)
-#include <linux/trace_seq.h>
-
-/* P2P Public Action Frames Definitions (see WiFi P2P Technical Specification, section 4.2.8) */
-/* IEEE 802.11 Public Action Usage Category - Define P2P public action frames */
-#define MGMT_ACTION_PUBLIC_CAT              (0x04)
-/* Offset of OUI Subtype field in P2P Action Frame format */
-#define MGMT_ACTION_OUI_SUBTYPE_OFFSET      (6)
-/* P2P Public Action Frame Types */
-enum p2p_action_type {
-    P2P_ACTION_GO_NEG_REQ   = 0,    /* GO Negociation Request */
-    P2P_ACTION_GO_NEG_RSP,          /* GO Negociation Response */
-    P2P_ACTION_GO_NEG_CFM,          /* GO Negociation Confirmation */
-    P2P_ACTION_INVIT_REQ,           /* P2P Invitation Request */
-    P2P_ACTION_INVIT_RSP,           /* P2P Invitation Response */
-    P2P_ACTION_DEV_DISC_REQ,        /* Device Discoverability Request */
-    P2P_ACTION_DEV_DISC_RSP,        /* Device Discoverability Response */
-    P2P_ACTION_PROV_DISC_REQ,       /* Provision Discovery Request */
-    P2P_ACTION_PROV_DISC_RSP,       /* Provision Discovery Response */
-};
-
-const char *ftrace_print_mgmt_info(struct trace_seq *p, u16 frame_control, u8 cat, u8 type, u8 p2p) {
-    const char *ret = trace_seq_buffer_ptr(p);
-
-    switch (frame_control & IEEE80211_FCTL_STYPE) {
-        case (IEEE80211_STYPE_ASSOC_REQ): trace_seq_printf(p, "Association Request"); break;
-        case (IEEE80211_STYPE_ASSOC_RESP): trace_seq_printf(p, "Association Response"); break;
-        case (IEEE80211_STYPE_REASSOC_REQ): trace_seq_printf(p, "Reassociation Request"); break;
-        case (IEEE80211_STYPE_REASSOC_RESP): trace_seq_printf(p, "Reassociation Response"); break;
-        case (IEEE80211_STYPE_PROBE_REQ): trace_seq_printf(p, "Probe Request"); break;
-        case (IEEE80211_STYPE_PROBE_RESP): trace_seq_printf(p, "Probe Response"); break;
-        case (IEEE80211_STYPE_BEACON): trace_seq_printf(p, "Beacon"); break;
-        case (IEEE80211_STYPE_ATIM): trace_seq_printf(p, "ATIM"); break;
-        case (IEEE80211_STYPE_DISASSOC): trace_seq_printf(p, "Disassociation"); break;
-        case (IEEE80211_STYPE_AUTH): trace_seq_printf(p, "Authentication"); break;
-        case (IEEE80211_STYPE_DEAUTH): trace_seq_printf(p, "Deauthentication"); break;
-        case (IEEE80211_STYPE_ACTION):
-            trace_seq_printf(p, "Action");
-            if (cat == MGMT_ACTION_PUBLIC_CAT && type == 0x9)
-                switch (p2p) {
-                    case (P2P_ACTION_GO_NEG_REQ): trace_seq_printf(p, ": GO Negociation Request"); break;
-                    case (P2P_ACTION_GO_NEG_RSP): trace_seq_printf(p, ": GO Negociation Response"); break;
-                    case (P2P_ACTION_GO_NEG_CFM): trace_seq_printf(p, ": GO Negociation Confirmation"); break;
-                    case (P2P_ACTION_INVIT_REQ): trace_seq_printf(p, ": P2P Invitation Request"); break;
-                    case (P2P_ACTION_INVIT_RSP): trace_seq_printf(p, ": P2P Invitation Response"); break;
-                    case (P2P_ACTION_DEV_DISC_REQ): trace_seq_printf(p, ": Device Discoverability Request"); break;
-                    case (P2P_ACTION_DEV_DISC_RSP): trace_seq_printf(p, ": Device Discoverability Response"); break;
-                    case (P2P_ACTION_PROV_DISC_REQ): trace_seq_printf(p, ": Provision Discovery Request"); break;
-                    case (P2P_ACTION_PROV_DISC_RSP): trace_seq_printf(p, ": Provision Discovery Response"); break;
-                    default: trace_seq_printf(p, "Unknown p2p %d", p2p); break;
-                }
-            else {
-                switch (cat) {
-                    case 0: trace_seq_printf(p, ":Spectrum %d", type); break;
-                    case 1: trace_seq_printf(p, ":QOS %d", type); break;
-                    case 2: trace_seq_printf(p, ":DLS %d", type); break;
-                    case 3: trace_seq_printf(p, ":BA %d", type); break;
-                    case 4: trace_seq_printf(p, ":Public %d", type); break;
-                    case 5: trace_seq_printf(p, ":Radio Measure %d", type); break;
-                    case 6: trace_seq_printf(p, ":Fast BSS %d", type); break;
-                    case 7: trace_seq_printf(p, ":HT Action %d", type); break;
-                    case 8: trace_seq_printf(p, ":SA Query %d", type); break;
-                    case 9: trace_seq_printf(p, ":Protected Public %d", type); break;
-                    case 10: trace_seq_printf(p, ":WNM %d", type); break;
-                    case 11: trace_seq_printf(p, ":Unprotected WNM %d", type); break;
-                    case 12: trace_seq_printf(p, ":TDLS %d", type); break;
-                    case 13: trace_seq_printf(p, ":Mesh %d", type); break;
-                    case 14: trace_seq_printf(p, ":MultiHop %d", type); break;
-                    case 15: trace_seq_printf(p, ":Self Protected %d", type); break;
-                    case 126: trace_seq_printf(p, ":Vendor protected"); break;
-                    case 127: trace_seq_printf(p, ":Vendor"); break;
-                    default: trace_seq_printf(p, ":Unknown category %d", cat); break;
-                }
-            }
-            break;
-        default: trace_seq_printf(p, "Unknown subtype %d", frame_control & IEEE80211_FCTL_STYPE); break;
-    }
-
-    trace_seq_putc(p, 0);
-
-    return ret;
-}
-#endif /* defined(CONFIG_TRACEPOINTS) && defined(CREATE_TRACE_POINTS) */
 
 #undef __print_mgmt_info
 #define __print_mgmt_info(frame_control, cat, type, p2p) ftrace_print_mgmt_info(p, frame_control, cat, type, p2p)
@@ -190,11 +104,7 @@ DECLARE_EVENT_CLASS(
         __entry->sta_idx = sta_idx;
         __entry->frame_control = mgmt->frame_control;
         __entry->action_cat = mgmt->u.action.category;
-#if LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION5
         __entry->action_type = mgmt->u.action.wme_action.action_code;
-#else
-        __entry->action_type = mgmt->u.action.u.wme_action.action_code;
-#endif
         __entry->action_p2p = *((u8 *)&mgmt->u.action.category
                                  + MGMT_ACTION_OUI_SUBTYPE_OFFSET);
                    ),
@@ -229,145 +139,10 @@ TRACE_EVENT(
     TP_printk("vif=%d sta=%d ack=%d",
             __entry->vif_idx, __entry->sta_idx, __entry->acked)
 );
-#endif /* CONFIG_RWNX_FULLMAC */
 
 /*****************************************************************************
  * TRACE function for TXQ
  ****************************************************************************/
-#ifndef CONFIG_RWNX_FHOST
-#if defined(CONFIG_TRACEPOINTS) && defined(CREATE_TRACE_POINTS)
-
-#include <linux/trace_seq.h>
-#include <linux/trace_events.h>
-
-const char *
-ftrace_print_txq(struct trace_seq *p, int txq_idx) {
-    const char *ret = trace_seq_buffer_ptr(p);
-
-    if (txq_idx == TXQ_INACTIVE) {
-        trace_seq_printf(p, "[INACTIVE]");
-    } else if (txq_idx < NX_FIRST_VIF_TXQ_IDX) {
-        trace_seq_printf(p, "[STA %d/%d]",
-                         txq_idx / NX_NB_TXQ_PER_STA,
-                         txq_idx % NX_NB_TXQ_PER_STA);
-#ifdef CONFIG_RWNX_FULLMAC
-    } else if (txq_idx < NX_FIRST_UNK_TXQ_IDX) {
-        trace_seq_printf(p, "[BC/MC %d]",
-                         txq_idx - NX_FIRST_BCMC_TXQ_IDX);
-    } else if (txq_idx < NX_OFF_CHAN_TXQ_IDX) {
-        trace_seq_printf(p, "[UNKNOWN %d]",
-                         txq_idx - NX_FIRST_UNK_TXQ_IDX);
-    } else if (txq_idx == NX_OFF_CHAN_TXQ_IDX) {
-        trace_seq_printf(p, "[OFFCHAN]");
-#else
-    } else if (txq_idx < NX_NB_TXQ) {
-        txq_idx -= NX_FIRST_VIF_TXQ_IDX;
-        trace_seq_printf(p, "[VIF %d/%d]",
-                         txq_idx / NX_NB_TXQ_PER_VIF,
-                         txq_idx % NX_NB_TXQ_PER_VIF);
-#endif
-    } else {
-        trace_seq_printf(p, "[ERROR %d]", txq_idx);
-    }
-
-    trace_seq_putc(p, 0);
-
-    return ret;
-}
-
-const char *
-ftrace_print_sta(struct trace_seq *p, int sta_idx) {
-    const char *ret = trace_seq_buffer_ptr(p);
-
-    if (sta_idx < NX_REMOTE_STA_MAX) {
-        trace_seq_printf(p, "[STA %d]", sta_idx);
-    } else {
-        trace_seq_printf(p, "[BC/MC %d]", sta_idx - NX_REMOTE_STA_MAX);
-    }
-
-    trace_seq_putc(p, 0);
-
-    return ret;
-}
-
-const char *
-ftrace_print_hwq(struct trace_seq *p, int hwq_idx) {
-
-    static const struct trace_print_flags symbols[] =
-        {{RWNX_HWQ_BK, "BK"},
-         {RWNX_HWQ_BE, "BE"},
-         {RWNX_HWQ_VI, "VI"},
-         {RWNX_HWQ_VO, "VO"},
-#ifdef CONFIG_RWNX_FULLMAC
-         {RWNX_HWQ_BCMC, "BCMC"},
-#else
-         {RWNX_HWQ_BCN, "BCN"},
-#endif
-         { -1, NULL }};
-    return trace_print_symbols_seq(p, hwq_idx, symbols);
-}
-
-const char *
-ftrace_print_hwq_cred(struct trace_seq *p, u8 *cred) {
-    const char *ret = trace_seq_buffer_ptr(p);
-
-#if CONFIG_USER_MAX == 1
-    trace_seq_printf(p, "%d", cred[0]);
-#else
-    int i;
-
-    for (i = 0; i < CONFIG_USER_MAX - 1; i++)
-        trace_seq_printf(p, "%d-", cred[i]);
-    trace_seq_printf(p, "%d", cred[i]);
-#endif
-
-    trace_seq_putc(p, 0);
-    return ret;
-}
-
-const char *
-ftrace_print_mu_info(struct trace_seq *p, u8 mu_info) {
-    const char *ret = trace_seq_buffer_ptr(p);
-
-    if (mu_info)
-        trace_seq_printf(p, "MU: %d-%d", (mu_info & 0x3f), (mu_info >> 6));
-
-    trace_seq_putc(p, 0);
-    return ret;
-}
-
-const char *
-ftrace_print_mu_group(struct trace_seq *p, int nb_user, u8 *users) {
-    const char *ret = trace_seq_buffer_ptr(p);
-    int i;
-
-    if (users[0] != 0xff)
-        trace_seq_printf(p, "(%d", users[0]);
-    else
-        trace_seq_printf(p, "(-");
-    for (i = 1; i < CONFIG_USER_MAX ; i++) {
-        if (users[i] != 0xff)
-            trace_seq_printf(p, ",%d", users[i]);
-        else
-            trace_seq_printf(p, ",-");
-    }
-
-    trace_seq_printf(p, ")");
-    trace_seq_putc(p, 0);
-    return ret;
-}
-
-const char *
-ftrace_print_amsdu(struct trace_seq *p, u16 nb_pkt) {
-    const char *ret = trace_seq_buffer_ptr(p);
-
-    if (nb_pkt > 1)
-        trace_seq_printf(p, "(AMSDU %d)", nb_pkt);
-
-    trace_seq_putc(p, 0);
-    return ret;
-}
-#endif /* defined(CONFIG_TRACEPOINTS) && defined(CREATE_TRACE_POINTS) */
 
 #undef __print_txq
 #define __print_txq(txq_idx) ftrace_print_txq(p, txq_idx)
@@ -390,7 +165,6 @@ ftrace_print_amsdu(struct trace_seq *p, u16 nb_pkt) {
 #undef __print_amsdu
 #define __print_amsdu(nb_pkt) ftrace_print_amsdu(p, nb_pkt)
 
-#ifdef CONFIG_RWNX_FULLMAC
 
 TRACE_EVENT(
     txq_select,
@@ -410,7 +184,6 @@ TRACE_EVENT(
               __entry->pkt_ready, __entry->skb)
 );
 
-#endif /* CONFIG_RWNX_FULLMAC */
 
 DECLARE_EVENT_CLASS(
     hwq_template,
@@ -455,7 +228,6 @@ DEFINE_EVENT(txq_template, txq_del_from_hw,
              TP_PROTO(struct rwnx_txq *txq),
              TP_ARGS(txq));
 
-#ifdef CONFIG_RWNX_FULLMAC
 
 DEFINE_EVENT(txq_template, txq_flowctrl_stop,
              TP_PROTO(struct rwnx_txq *txq),
@@ -465,7 +237,6 @@ DEFINE_EVENT(txq_template, txq_flowctrl_restart,
              TP_PROTO(struct rwnx_txq *txq),
              TP_ARGS(txq));
 
-#endif  /* CONFIG_RWNX_FULLMAC */
 
 TRACE_EVENT(
     process_txq,
@@ -476,32 +247,19 @@ TRACE_EVENT(
         __field(u16, len)
         __field(u16, len_retry)
         __field(s8, credit)
-        #ifdef CONFIG_RWNX_FULLMAC
         __field(u16, limit)
-        #endif /* CONFIG_RWNX_FULLMAC*/
                      ),
     TP_fast_assign(
         __entry->txq_idx = txq->idx;
         __entry->len = skb_queue_len(&txq->sk_list);
-        #ifdef CONFIG_MAC80211_TXQ
-        __entry->len += txq->nb_ready_mac80211;
-        #endif
         __entry->len_retry = txq->nb_retry;
         __entry->credit = txq->credits;
-        #ifdef CONFIG_RWNX_FULLMAC
         __entry->limit = txq->push_limit;
-        #endif /* CONFIG_RWNX_FULLMAC*/
                    ),
 
-    #ifdef CONFIG_RWNX_FULLMAC
     TP_printk("%s txq_credits=%d, len=%d, retry_len=%d, push_limit=%d",
               __print_txq(__entry->txq_idx), __entry->credit,
               __entry->len, __entry->len_retry, __entry->limit)
-    #else
-    TP_printk("%s txq_credits=%d, len=%d, retry_len=%d",
-              __print_txq(__entry->txq_idx), __entry->credit,
-              __entry->len, __entry->len_retry)
-    #endif /* CONFIG_RWNX_FULLMAC*/
 );
 
 DECLARE_EVENT_CLASS(
@@ -572,35 +330,12 @@ TRACE_EVENT(
         __entry->hw_queue = sw_txhdr->txq->hwq->id;
         __entry->txq_cred = sw_txhdr->txq->credits;
         //__entry->hwq_cred = sw_txhdr->txq->hwq->credits[RWNX_TXQ_POS_ID(sw_txhdr->txq)];
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-        __entry->pkt_cnt =  sw_txhdr->desc.host.packet_cnt;
-#endif
-#ifdef CONFIG_RWNX_FULLMAC
         __entry->flag = sw_txhdr->desc.host.flags;
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-#ifdef CONFIG_RWNX_AMSDUS_TX
-        if (sw_txhdr->amsdu.len)
-            __entry->len = sw_txhdr->amsdu.len;
-        else
-#endif /* CONFIG_RWNX_AMSDUS_TX */
-            __entry->len = sw_txhdr->desc.host.packet_len[0];
-#else
         __entry->len = sw_txhdr->desc.host.packet_len;
-#endif /* CONFIG_RWNX_SPLIT_TX_BUF */
 
-#else /* !CONFIG_RWNX_FULLMAC */
-        __entry->flag = sw_txhdr->desc.umac.flags;
-        __entry->len = sw_txhdr->frame_len;
-        __entry->sn = sw_txhdr->sn;
-#endif /* CONFIG_RWNX_FULLMAC */
-#ifdef CONFIG_RWNX_MUMIMO_TX
-        __entry->mu_info = sw_txhdr->desc.host.mumimo_info;
-#else
         __entry->mu_info = 0;
-#endif
                    ),
 
-#ifdef CONFIG_RWNX_FULLMAC
     TP_printk("%s skb=%p (len=%d) hw_queue=%s cred_txq=%d cred_hwq=%d %s flag=%s %s%s%s",
               __print_txq(__entry->tx_queue), __entry->skb, __entry->len,
               __print_hwq(__entry->hw_queue),
@@ -621,17 +356,6 @@ TRACE_EVENT(
               (!(__entry->flag & TXU_CNTRL_RETRY) &&
                (__entry->push_flag & RWNX_PUSH_RETRY)) ? "(SW_RETRY)" : "",
               __print_amsdu(__entry->pkt_cnt))
-#else
-    TP_printk("%s skb=%p (len=%d) hw_queue=%s cred_txq=%d cred_hwq=%d %s flag=%x (%s) sn=%d %s",
-              __print_txq(__entry->tx_queue), __entry->skb, __entry->len,
-              __print_hwq(__entry->hw_queue), __entry->txq_cred, __entry->hwq_cred,
-              __print_mu_info(__entry->mu_info),
-              __entry->flag,
-              __print_flags(__entry->push_flag, "|",
-                            {RWNX_PUSH_RETRY, "RETRY"},
-                            {RWNX_PUSH_IMMEDIATE, "IMMEDIATE"}),
-              __entry->sn, __print_amsdu(__entry->pkt_cnt))
-#endif /* CONFIG_RWNX_FULLMAC */
 );
 
 
@@ -661,41 +385,6 @@ TRACE_EVENT(
               __entry->credit, __entry->q_len, __entry->q_len_retry)
 );
 
-#ifdef CONFIG_MAC80211_TXQ
-TRACE_EVENT(
-    txq_wake,
-    TP_PROTO(struct rwnx_txq *txq),
-    TP_ARGS(txq),
-    TP_STRUCT__entry(
-        __field(u16, txq_idx)
-        __field(u16, q_len)
-                     ),
-    TP_fast_assign(
-        __entry->txq_idx = txq->idx;
-        __entry->q_len = txq->nb_ready_mac80211;
-                   ),
-
-    TP_printk("%s mac80211_queue_len=%d", __print_txq(__entry->txq_idx), __entry->q_len)
-);
-
-TRACE_EVENT(
-    txq_drop,
-    TP_PROTO(struct rwnx_txq *txq, unsigned long nb_drop),
-    TP_ARGS(txq, nb_drop),
-    TP_STRUCT__entry(
-        __field(u16, txq_idx)
-        __field(u16, nb_drop)
-                     ),
-    TP_fast_assign(
-        __entry->txq_idx = txq->idx;
-        __entry->nb_drop = nb_drop;
-                   ),
-
-    TP_printk("%s %u pkt have been dropped by codel in mac80211 txq",
-              __print_txq(__entry->txq_idx), __entry->nb_drop)
-);
-
-#endif
 
 
 DECLARE_EVENT_CLASS(
@@ -759,22 +448,16 @@ DEFINE_EVENT(sta_idx_template, txq_sta_stop,
              TP_PROTO(u16 idx),
              TP_ARGS(idx));
 
-#ifdef CONFIG_RWNX_FULLMAC
 
 DEFINE_EVENT(sta_idx_template, ps_disable,
              TP_PROTO(u16 idx),
              TP_ARGS(idx));
 
-#endif  /* CONFIG_RWNX_FULLMAC */
 
 TRACE_EVENT(
     skb_confirm,
     TP_PROTO(struct sk_buff *skb, struct rwnx_txq *txq, struct rwnx_hwq *hwq,
-#ifdef CONFIG_RWNX_FULLMAC
              struct tx_cfm_tag *cfm
-#else
-             u8 cfm
-#endif
              ),
 
     TP_ARGS(skb, txq, hwq, cfm),
@@ -786,13 +469,8 @@ TRACE_EVENT(
         __array(u8, hw_credit, CONFIG_USER_MAX)
         __field(s8, sw_credit)
         __field(s8, sw_credit_up)
-#ifdef CONFIG_RWNX_FULLMAC
         __field(u8, ampdu_size)
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-        __field(u16, amsdu)
-#endif /* CONFIG_RWNX_SPLIT_TX_BUF */
         __field(u16, sn)
-#endif /* CONFIG_RWNX_FULLMAC*/
                      ),
 
     TP_fast_assign(
@@ -803,35 +481,17 @@ TRACE_EVENT(
         //for (i = 0 ; i < CONFIG_USER_MAX ; i++)
         //    __entry->hw_credit[i] = hwq->credits[i];
         __entry->sw_credit = txq->credits;
-#if defined CONFIG_RWNX_FULLMAC
         __entry->sw_credit_up = cfm->credits;
         __entry->ampdu_size = cfm->ampdu_size;
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-        __entry->amsdu = cfm->amsdu_size;
-        __entry->sn = cfm->sn;
-#endif
-#else
-        __entry->sw_credit_up = cfm
-#endif /* CONFIG_RWNX_FULLMAC */
                    ),
 
     TP_printk("%s skb=%p hw_queue=%s, hw_credits=%s, txq_credits=%d (+%d)"
-#ifdef CONFIG_RWNX_FULLMAC
               " sn=%u ampdu=%d"
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-              " amsdu=%u"
-#endif
-#endif
               , __print_txq(__entry->txq_idx), __entry->skb,
               __print_hwq(__entry->hw_queue),
               __print_hwq_cred(__entry->hw_credit),
                __entry->sw_credit, __entry->sw_credit_up
-#ifdef CONFIG_RWNX_FULLMAC
               , __entry->sn, __entry->ampdu_size
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-              , __entry->amsdu
-#endif
-#endif
               )
 );
 
@@ -858,7 +518,6 @@ TRACE_EVENT(
               __entry->sw_credit, __entry->sw_credit_up)
 )
 
-#ifdef CONFIG_RWNX_FULLMAC
 
 DECLARE_EVENT_CLASS(
     ps_template,
@@ -945,120 +604,12 @@ TRACE_EVENT(
 );
 
 
-#ifdef CONFIG_RWNX_AMSDUS_TX
-TRACE_EVENT(
-    amsdu_subframe,
-    TP_PROTO(struct rwnx_sw_txhdr *sw_txhdr),
-    TP_ARGS(sw_txhdr),
-    TP_STRUCT__entry(
-        __field(struct sk_buff *, skb)
-        __field(u16, txq_idx)
-        __field(u8, nb)
-        __field(u32, len)
-                     ),
-    TP_fast_assign(
-        __entry->skb = sw_txhdr->skb;
-        __entry->nb = sw_txhdr->amsdu.nb;
-        __entry->len = sw_txhdr->amsdu.len;
-        __entry->txq_idx = sw_txhdr->txq->idx;
-                   ),
 
-    TP_printk("%s skb=%p %s nb_subframe=%d, len=%u",
-              __print_txq(__entry->txq_idx), __entry->skb,
-              (__entry->nb == 2) ? "Start new AMSDU" : "Add subframe",
-              __entry->nb, __entry->len)
-);
-#endif
 
-#endif /* CONFIG_RWNX_FULLMAC */
-
-#ifdef CONFIG_RWNX_MUMIMO_TX
-TRACE_EVENT(
-    mu_group_update,
-    TP_PROTO(struct rwnx_mu_group *group),
-    TP_ARGS(group),
-    TP_STRUCT__entry(
-        __field(u8, nb_user)
-        __field(u8, group_id)
-        __array(u8, users, CONFIG_USER_MAX)
-                     ),
-    TP_fast_assign(
-        int i;
-        __entry->nb_user = group->user_cnt;
-        for (i = 0; i < CONFIG_USER_MAX ; i++) {
-            if (group->users[i]) {
-                __entry->users[i] = group->users[i]->sta_idx;
-            } else {
-                __entry->users[i] = 0xff;
-            }
-        }
-
-        __entry->group_id = group->group_id;
-                   ),
-
-    TP_printk("Group-id = %d, Users = %s",
-              __entry->group_id,
-              __print_mu_group(__entry->nb_user, __entry->users))
-);
-
-TRACE_EVENT(
-    mu_group_delete,
-    TP_PROTO(int group_id),
-    TP_ARGS(group_id),
-    TP_STRUCT__entry(
-        __field(u8, group_id)
-                     ),
-    TP_fast_assign(
-        __entry->group_id = group_id;
-                   ),
-
-    TP_printk("Group-id = %d", __entry->group_id)
-);
-
-TRACE_EVENT(
-    mu_group_selection,
-    TP_PROTO(struct rwnx_sta *sta, int group_id),
-    TP_ARGS(sta, group_id),
-    TP_STRUCT__entry(
-        __field(u8, sta_idx)
-        __field(u8, group_id)
-                     ),
-    TP_fast_assign(
-        __entry->sta_idx = sta->sta_idx;
-        __entry->group_id = group_id;
-                   ),
-
-    TP_printk("[Sta %d] Group-id = %d", __entry->sta_idx, __entry->group_id)
-);
-
-TRACE_EVENT(
-    txq_select_mu_group,
-    TP_PROTO(struct rwnx_txq *txq, int group_id, int pos),
-
-    TP_ARGS(txq, group_id, pos),
-
-    TP_STRUCT__entry(
-        __field(u16, txq_idx)
-        __field(u8, group_id)
-        __field(u8, pos)
-                     ),
-    TP_fast_assign(
-        __entry->txq_idx = txq->idx;
-        __entry->group_id = group_id;
-        __entry->pos = pos;
-                   ),
-
-    TP_printk("%s: group=%d pos=%d", __print_txq(__entry->txq_idx),
-              __entry->group_id, __entry->pos)
-);
-
-#endif /* CONFIG_RWNX_MUMIMO_TX */
-#endif /* ! CONFIG_RWNX_FHOST */
 
 /*****************************************************************************
  * TRACE functions for MESH
  ****************************************************************************/
-#ifdef CONFIG_RWNX_FULLMAC
 DECLARE_EVENT_CLASS(
     mesh_path_template,
     TP_PROTO(struct rwnx_mesh_path *mesh_path),
@@ -1094,12 +645,10 @@ DEFINE_EVENT(mesh_path_template, mesh_update_path,
              TP_PROTO(struct rwnx_mesh_path *mesh_path),
              TP_ARGS(mesh_path));
 
-#endif /* CONFIG_RWNX_FULLMAC */
 
 /*****************************************************************************
  * TRACE functions for RADAR
  ****************************************************************************/
-#ifdef CONFIG_RWNX_RADAR
 TRACE_EVENT(
     radar_pulse,
     TP_PROTO(u8 chain, struct radar_pulse *pulse),
@@ -1203,7 +752,6 @@ TRACE_EVENT(
                                {NL80211_DFS_ETSI, "ETSI"},
                                {NL80211_DFS_JP, "JP"}))
 );
-#endif /* CONFIG_RWNX_RADAR */
 
 /*****************************************************************************
  * TRACE functions for IPC message

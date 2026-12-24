@@ -99,9 +99,6 @@ void aicwf_nl_recv_msg(struct sk_buff *skb)
 					continue;
 				}
 
-#ifdef CONFIG_BAND_STEERING
-				aicwf_band_steering_init(rwnx_vif);
-#endif
 
 				spin_lock_bh(&rwnx_vif->rwnx_hw->cb_lock);
 				list_for_each_entry(sta, &rwnx_vif->ap.sta_list, list){
@@ -115,96 +112,6 @@ void aicwf_nl_recv_msg(struct sk_buff *skb)
 	case AIC_NL_DAEMON_OFF_TYPE:
 		nl_daemon_on = 0;
 		break;
-#ifdef CONFIG_BAND_STEERING
-	case AIC_NL_B_STEER_BLOCK_ADD_TYPE:
-	case AIC_NL_B_STEER_BLOCK_DEL_TYPE:
-		while (offset < msg->len) {
-			hdr = (struct b_elm_header *)(msg->content + offset);
-			offset += ELM_HEADER_LEN;
-
-			switch(hdr->id) {
-			case AIC_ELM_INTF_ID:
-				intf = (struct b_elm_intf *)(msg->content + offset);
-				break;
-			case AIC_ELM_STA_INFO_ID:
-				sta_info = (struct b_elm_sta_info *)(msg->content + offset);
-				break;
-			default:
-				AICWFDBG(LOGERROR, MANAGER_STR"unknown element id.\n");
-				break;
-			}
-			offset += hdr->len;
-		}
-
-		if (intf && sta_info) {
-			band = intf->band;
-			ssid = intf->ssid;
-			AICWFDBG(LOGSTEER, MANAGER_STR"STEER_BLOCK band: %d, ssid: %d\n", band, ssid);
-			rwnx_vif = nl_rwnx_vif[band][ssid];
-			rwnx_hook = nl_hook[band][ssid];
-
-			if (!rwnx_hook) {
-				AICWFDBG(LOGSTEER, MANAGER_STR"rwnx_hook is null p1.\n");
-				break;
-			}
-			if (rwnx_vif == NULL || rwnx_vif->up == false) {
-				AICWFDBG(LOGSTEER, MANAGER_STR"rwnx_vif is null/down p1.\n");
-				break;
-			}
-
-			if (msg->type == AIC_NL_B_STEER_BLOCK_ADD_TYPE)
-				aicwf_band_steering_block_entry_add(rwnx_vif, sta_info->mac);
-			else if (msg->type == AIC_NL_B_STEER_BLOCK_DEL_TYPE)
-				aicwf_band_steering_block_entry_del(rwnx_vif, sta_info->mac);
-		}
-		break;
-	case AIC_NL_B_STEER_ROAM_TYPE:
-		while (offset < msg->len) {
-			hdr = (struct b_elm_header *)(msg->content + offset);
-			offset += ELM_HEADER_LEN;
-
-			/* element type: should handle wrong length */
-			switch(hdr->id) {
-			case AIC_ELM_INTF_ID:
-				intf = (struct b_elm_intf *)(msg->content + offset);
-				break;
-			case AIC_ELM_ROAM_INFO_ID:
-				roam_info = (struct b_elm_roam_info *)(msg->content + offset);
-				break;
-			default:
-				AICWFDBG(LOGERROR, MANAGER_STR"unknown element id.\n");
-				break;
-			}
-			offset += hdr->len;
-		}
-
-		if (intf && roam_info) {
-			band = intf->band;
-			ssid = intf->ssid;
-			rwnx_vif = nl_rwnx_vif[band][ssid];
-			rwnx_hook = nl_hook[band][ssid];
-
-			if (!rwnx_hook) {
-				AICWFDBG(LOGERROR, MANAGER_STR"rwnx_hook is null p2.\n");
-				break;
-			}
-			if (rwnx_vif == NULL || rwnx_vif->up == false) {
-				AICWFDBG(LOGERROR, MANAGER_STR"rwnx_vif is null/down p2.\n");
-				break;
-			}
-
-			AICWFDBG(LOGSTEER, MANAGER_STR"AIC_NL_B_STEER_ROAM_TYPE (hostapd_cli)!\n");
-			AICWFDBG(LOGSTEER, MANAGER_STR"sta_mac="MAC_FMT"\n", MAC_ARG(roam_info->sta_mac));
-			AICWFDBG(LOGSTEER, MANAGER_STR"bss_mac="MAC_FMT" bss_ch=%u method=%s\n",
-				MAC_ARG(roam_info->bss_mac),
-				roam_info->bss_ch,
-				roam_info->method == 0 ? "11V" : "Deauth");
-
-			if (roam_info->method == 1)
-				aicwf_band_steering_roam_block_entry_add(rwnx_vif, roam_info->sta_mac);
-		}
-		break;
-#endif
 	default:
 		AICWFDBG(LOGERROR, MANAGER_STR"unknown message type.\n");
 		break;

@@ -14,20 +14,13 @@
 #include "rwnx_defs.h"
 #include "rwnx_prof.h"
 #include "rwnx_tx.h"
-#ifdef CONFIG_RWNX_BFMER
-#include "rwnx_bfmer.h"
-#endif //(CONFIG_RWNX_BFMER)
-#ifdef CONFIG_RWNX_FULLMAC
 #include "rwnx_debugfs.h"
 #include "rwnx_msg_tx.h"
 #include "rwnx_tdls.h"
-#endif /* CONFIG_RWNX_FULLMAC */
 #include "rwnx_events.h"
 #include "rwnx_compat.h"
 #include "aicwf_txrxif.h"
-#ifdef CONFIG_USE_WIRELESS_EXT
 #include "aicwf_wext_linux.h"
-#endif
 void rwnx_cfg80211_unlink_bss(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif);
 
 static int rwnx_freq_to_idx(struct rwnx_hw *rwnx_hw, int freq)
@@ -36,9 +29,7 @@ static int rwnx_freq_to_idx(struct rwnx_hw *rwnx_hw, int freq)
     int band, ch, idx = 0;
 
     for (band = NL80211_BAND_2GHZ; band < NUM_NL80211_BANDS; band++) {
-#ifdef CONFIG_RWNX_FULLMAC
         sband = rwnx_hw->wiphy->bands[band];
-#endif /* CONFIG_RWNX_FULLMAC */
         if (!sband) {
             continue;
         }
@@ -71,14 +62,12 @@ static inline int rwnx_rx_chan_pre_switch_ind(struct rwnx_hw *rwnx_hw,
 
     REG_SW_SET_PROFILING_CHAN(rwnx_hw, SW_PROF_CHAN_CTXT_PSWTCH_BIT);
 
-#ifdef CONFIG_RWNX_FULLMAC
     list_for_each_entry(rwnx_vif, &rwnx_hw->vifs, list) {
         if (rwnx_vif->up && rwnx_vif->ch_index == chan_idx) {
 			AICWFDBG(LOGDEBUG, "rwnx_txq_vif_stop\r\n");
             rwnx_txq_vif_stop(rwnx_vif, RWNX_TXQ_STOP_CHAN, rwnx_hw);
         }
     }
-#endif /* CONFIG_RWNX_FULLMAC */
 
     REG_SW_CLEAR_PROFILING_CHAN(rwnx_hw, SW_PROF_CHAN_CTXT_PSWTCH_BIT);
 
@@ -98,7 +87,6 @@ static inline int rwnx_rx_chan_switch_ind(struct rwnx_hw *rwnx_hw,
 
     REG_SW_SET_PROFILING_CHAN(rwnx_hw, SW_PROF_CHAN_CTXT_SWTCH_BIT);
 
-#ifdef CONFIG_RWNX_FULLMAC
     if (roc_tdls) {
         u8 vif_index = ((struct mm_channel_switch_ind *)msg->param)->vif_index;
         list_for_each_entry(rwnx_vif, &rwnx_hw->vifs, list) {
@@ -139,7 +127,6 @@ static inline int rwnx_rx_chan_switch_ind(struct rwnx_hw *rwnx_hw,
     rwnx_hw->cur_chanctx = chan_idx;
     rwnx_radar_detection_enable_on_cur_channel(rwnx_hw);
 
-#endif /* CONFIG_RWNX_FULLMAC */
 
     REG_SW_CLEAR_PROFILING_CHAN(rwnx_hw, SW_PROF_CHAN_CTXT_SWTCH_BIT);
 
@@ -157,12 +144,10 @@ static inline int rwnx_rx_tdls_chan_switch_ind(struct rwnx_hw *rwnx_hw,
                                                struct rwnx_cmd *cmd,
                                                struct ipc_e2a_msg *msg)
 {
-#ifdef CONFIG_RWNX_FULLMAC
     // Enable traffic on OFF channel queue
     rwnx_txq_offchan_start(rwnx_hw);
 
     return 0;
-#endif
 }
 
 static inline int rwnx_rx_tdls_chan_switch_base_ind(struct rwnx_hw *rwnx_hw,
@@ -174,7 +159,6 @@ static inline int rwnx_rx_tdls_chan_switch_base_ind(struct rwnx_hw *rwnx_hw,
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-#ifdef CONFIG_RWNX_FULLMAC
     list_for_each_entry(rwnx_vif, &rwnx_hw->vifs, list) {
         if (rwnx_vif->vif_index == vif_index) {
             rwnx_vif->roc_tdls = false;
@@ -182,7 +166,6 @@ static inline int rwnx_rx_tdls_chan_switch_base_ind(struct rwnx_hw *rwnx_hw,
         }
     }
     return 0;
-#endif
 }
 
 static inline int rwnx_rx_tdls_peer_ps_ind(struct rwnx_hw *rwnx_hw,
@@ -193,7 +176,6 @@ static inline int rwnx_rx_tdls_peer_ps_ind(struct rwnx_hw *rwnx_hw,
     u8 vif_index = ((struct tdls_peer_ps_ind *)msg->param)->vif_index;
     bool ps_on = ((struct tdls_peer_ps_ind *)msg->param)->ps_on;
 
-#ifdef CONFIG_RWNX_FULLMAC
     list_for_each_entry(rwnx_vif, &rwnx_hw->vifs, list) {
         if (rwnx_vif->vif_index == vif_index) {
             rwnx_vif->sta.tdls_sta->tdls.ps_on = ps_on;
@@ -203,14 +185,12 @@ static inline int rwnx_rx_tdls_peer_ps_ind(struct rwnx_hw *rwnx_hw,
     }
 
     return 0;
-#endif
 }
 
 static inline int rwnx_rx_remain_on_channel_exp_ind(struct rwnx_hw *rwnx_hw,
                                                     struct rwnx_cmd *cmd,
                                                     struct ipc_e2a_msg *msg)
 {
-#ifdef CONFIG_RWNX_FULLMAC
     /* Retrieve the allocated RoC element */
     struct rwnx_roc_elem *roc_elem = rwnx_hw->roc_elem;
     /* Get VIF on which RoC has been started */
@@ -225,10 +205,6 @@ static inline int rwnx_rx_remain_on_channel_exp_ind(struct rwnx_hw *rwnx_hw,
     rwnx_vif = container_of(roc_elem->wdev, struct rwnx_vif, wdev);
 
 	
-#ifdef CREATE_TRACE_POINTS
-    /* For debug purpose (use ftrace kernel option) */
-    trace_roc_exp(rwnx_vif->vif_index);
-#endif
     /* If mgmt_roc is true, remain on channel has been started by ourself */
     /* If RoC has been cancelled before we switched on channel, do not call cfg80211 */
     if (!roc_elem->mgmt_roc && roc_elem->on_chan) {
@@ -253,7 +229,6 @@ static inline int rwnx_rx_remain_on_channel_exp_ind(struct rwnx_hw *rwnx_hw,
     rwnx_hw->roc_elem = NULL;
 
 	AICWFDBG(LOGTRACE, "%s exit\r\n", __func__);
-#endif /* CONFIG_RWNX_FULLMAC */
     return 0;
 }
 
@@ -267,19 +242,16 @@ static inline int rwnx_rx_p2p_vif_ps_change_ind(struct rwnx_hw *rwnx_hw,
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-#ifdef CONFIG_RWNX_FULLMAC
     vif_entry = rwnx_hw->vif_table[vif_idx];
 
     if (vif_entry) {
         goto found_vif;
     }
-#endif /* CONFIG_RWNX_FULLMAC */
 
     goto exit;
 
 found_vif:
 
-#ifdef CONFIG_RWNX_FULLMAC
     if (ps_state == MM_PS_MODE_OFF) {
         // Start TX queues for provided VIF
         rwnx_txq_vif_start(vif_entry, RWNX_TXQ_STOP_VIF_PS, rwnx_hw);
@@ -290,7 +262,6 @@ found_vif:
         // Stop TX queues for provided VIF
         rwnx_txq_vif_stop(vif_entry, RWNX_TXQ_STOP_VIF_PS, rwnx_hw);
     }
-#endif /* CONFIG_RWNX_FULLMAC */
 
 exit:
     return 0;
@@ -346,7 +317,6 @@ static inline int rwnx_rx_rssi_status_ind(struct rwnx_hw *rwnx_hw,
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-#ifdef CONFIG_RWNX_FULLMAC
     vif_entry = rwnx_hw->vif_table[vif_idx];
     if (vif_entry) {
         cfg80211_cqm_rssi_notify(vif_entry->ndev,
@@ -354,7 +324,6 @@ static inline int rwnx_rx_rssi_status_ind(struct rwnx_hw *rwnx_hw,
                                                NL80211_CQM_RSSI_THRESHOLD_EVENT_HIGH,
                                  ind->rssi, GFP_ATOMIC);
     }
-#endif /* CONFIG_RWNX_FULLMAC */
 
     return 0;
 }
@@ -363,7 +332,6 @@ static inline int rwnx_rx_pktloss_notify_ind(struct rwnx_hw *rwnx_hw,
                                              struct rwnx_cmd *cmd,
                                              struct ipc_e2a_msg *msg)
 {
-#ifdef CONFIG_RWNX_FULLMAC
     struct mm_pktloss_ind *ind = (struct mm_pktloss_ind *)msg->param;
     struct rwnx_vif *vif_entry;
     int vif_idx  = ind->vif_index;
@@ -375,7 +343,6 @@ static inline int rwnx_rx_pktloss_notify_ind(struct rwnx_hw *rwnx_hw,
         cfg80211_cqm_pktloss_notify(vif_entry->ndev, (const u8 *)ind->mac_addr.array,
                                     ind->num_packets, GFP_ATOMIC);
     }
-#endif /* CONFIG_RWNX_FULLMAC */
 
     return 0;
 }
@@ -450,19 +417,16 @@ static inline int rwnx_rx_csa_counter_ind(struct rwnx_hw *rwnx_hw,
     }
 
     if (found) {
-#ifdef CONFIG_RWNX_FULLMAC
         if (vif->ap.csa)
             vif->ap.csa->count = ind->csa_count;
         else
             netdev_err(vif->ndev, "CSA counter update but no active CSA");
 
-#endif
     }
 
     return 0;
 }
 
-#ifdef CONFIG_RWNX_FULLMAC
 static inline int rwnx_rx_csa_finish_ind(struct rwnx_hw *rwnx_hw,
                                          struct rwnx_cmd *cmd,
                                          struct ipc_e2a_msg *msg)
@@ -589,7 +553,6 @@ static inline int rwnx_rx_traffic_req_ind(struct rwnx_hw *rwnx_hw,
 
     return 0;
 }
-#endif /* CONFIG_RWNX_FULLMAC */
 
 /***************************************************************************
  * Messages from SCAN task
@@ -598,7 +561,6 @@ static inline int rwnx_rx_traffic_req_ind(struct rwnx_hw *rwnx_hw,
 /***************************************************************************
  * Messages from SCANU task
  **************************************************************************/
-#ifdef CONFIG_RWNX_FULLMAC
 static inline int rwnx_rx_scanu_start_cfm(struct rwnx_hw *rwnx_hw,
                                           struct rwnx_cmd *cmd,
                                           struct ipc_e2a_msg *msg)
@@ -611,21 +573,13 @@ static inline int rwnx_rx_scanu_start_cfm(struct rwnx_hw *rwnx_hw,
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
     if (rwnx_hw->scan_request 
-#ifdef CONFIG_SCHED_SCAN
-        && !rwnx_hw->is_sched_scan
-#endif//CONFIG_SCHED_SCAN
-#ifdef CONFIG_USE_WIRELESS_EXT
 		&& !rwnx_hw->wext_scan) {
-#else
-		){
-#endif
 
 
         cfg80211_scan_done(rwnx_hw->scan_request, &info);
     } 
 
 
-#ifdef CONFIG_USE_WIRELESS_EXT
 	else if(rwnx_hw->wext_scan){
     	rwnx_hw->wext_scan = 0;
 		AICWFDBG(LOGDEBUG, "%s rwnx_hw->wext_scan done!!\r\n", __func__);
@@ -634,21 +588,10 @@ static inline int rwnx_rx_scanu_start_cfm(struct rwnx_hw *rwnx_hw,
 		}
 		complete(&rwnx_hw->wext_scan_com);
 	}
-#endif
 	else {
         AICWFDBG(LOGERROR, "%s rwnx_hw->scan_request is NULL!!\r\n", __func__);
     }
     
-#ifdef CONFIG_SCHED_SCAN
-        if(rwnx_hw->is_sched_scan){
-    
-            AICWFDBG(LOGINFO, "%s cfg80211_sched_scan_results \r\n", __func__);
-            cfg80211_sched_scan_results(rwnx_hw->scan_request->wiphy, 
-                    rwnx_hw->sched_scan_req->reqid);
-            kfree(rwnx_hw->scan_request);
-            rwnx_hw->is_sched_scan = false;
-        }
-#endif//CONFIG_SCHED_SCAN
 
     rwnx_hw->scan_request = NULL;
     rwnx_hw->scanning = 0;
@@ -671,9 +614,7 @@ static inline int rwnx_rx_scanu_result_ind(struct rwnx_hw *rwnx_hw,
 	u16 len = ind->length;
 
 
-#ifdef CONFIG_USE_WIRELESS_EXT
 	struct scanu_result_wext *scan_re_wext;
-#endif
 
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
@@ -696,7 +637,6 @@ static inline int rwnx_rx_scanu_result_ind(struct rwnx_hw *rwnx_hw,
             ie, ielen, ind->rssi * 100, GFP_ATOMIC);
 
 
-#ifdef CONFIG_USE_WIRELESS_EXT
 		if (!bss) {
 			AICWFDBG(LOGERROR, "%s: Invalid BSS structure\n", __func__);
 			goto putbss;
@@ -726,7 +666,6 @@ static inline int rwnx_rx_scanu_result_ind(struct rwnx_hw *rwnx_hw,
 			INIT_LIST_HEAD(&scan_re_wext->scanu_re_list);
 			list_add_tail(&scan_re_wext->scanu_re_list, &rwnx_hw->wext_scanre_list);
 			return 0;
-#endif
 
     }
 putbss:
@@ -735,12 +674,10 @@ putbss:
 
     return 0;
 }
-#endif /* CONFIG_RWNX_FULLMAC */
 
 /***************************************************************************
  * Messages from ME task
  **************************************************************************/
-#ifdef CONFIG_RWNX_FULLMAC
 static inline int rwnx_rx_me_tkip_mic_failure_ind(struct rwnx_hw *rwnx_hw,
                                                   struct rwnx_cmd *cmd,
                                                   struct ipc_e2a_msg *msg)
@@ -770,12 +707,10 @@ static inline int rwnx_rx_me_tx_credits_update_ind(struct rwnx_hw *rwnx_hw,
 
     return 0;
 }
-#endif /* CONFIG_RWNX_FULLMAC */
 
 /***************************************************************************
  * Messages from SM task
  **************************************************************************/
-#ifdef CONFIG_RWNX_FULLMAC
 
 
 static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
@@ -853,9 +788,7 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
         memcpy(sta->ac_param, ind->ac_param, sizeof(sta->ac_param));
         rwnx_txq_sta_init(rwnx_hw, sta, txq_status);
         rwnx_txq_tdls_vif_init(rwnx_vif);
-#ifdef CONFIG_DEBUG_FS
         rwnx_dbgfs_register_rc_stat(rwnx_hw, sta);
-#endif
         rwnx_mu_group_sta_init(sta, NULL);
         /* Look for TDLS Channel Switch Prohibited flag in the Extended Capability
          * Information Element*/
@@ -869,52 +802,11 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
 			AICWFDBG(LOGDEBUG, "sta idx %d fc error %d\n",  sta->sta_idx,  atomic_read(&rwnx_hw->sta_flowctrl[sta->sta_idx].tx_pending_cnt));
 		}
 
-#ifdef CONFIG_RADAR_OR_IR_DETECT
-		if (chan->flags & IEEE80211_CHAN_RADAR)
-			rwnx_radar_detection_enable(&rwnx_hw->radar,
-											RWNX_RADAR_DETECT_REPORT,
-											RWNX_RADAR_RIU);
-#endif
 
         if (rwnx_vif->wep_enabled)
             rwnx_vif->wep_auth_err = false;
 
-#ifdef CONFIG_RWNX_BFMER
-        /* If Beamformer feature is activated, check if features can be used
-         * with the new peer device
-         */
-        if (rwnx_hw->mod_params->bfmer) {
-            const u8 *vht_capa_ie;
-            const struct ieee80211_vht_cap *vht_cap;
 
-            do {
-                /* Look for VHT Capability Information Element */
-                vht_capa_ie = cfg80211_find_ie(WLAN_EID_VHT_CAPABILITY, rsp_ie,
-                                               ind->assoc_rsp_ie_len);
-
-                /* Stop here if peer device does not support VHT */
-                if (!vht_capa_ie) {
-                    break;
-                }
-
-                vht_cap = (const struct ieee80211_vht_cap *)(vht_capa_ie + 2);
-
-                /* Send MM_BFMER_ENABLE_REQ message if needed */
-                rwnx_send_bfmer_enable(rwnx_hw, sta, vht_cap);
-            } while (0);
-        }
-#endif //(CONFIG_RWNX_BFMER)
-
-#ifdef CONFIG_RWNX_MON_DATA
-        // If there are 1 sta and 1 monitor interface active at the same time then
-        // monitor interface channel context is always the same as the STA interface.
-        // This doesn't work with 2 STA interfaces but we don't want to support it.
-        if (rwnx_hw->monitor_vif != RWNX_INVALID_VIF) {
-            struct rwnx_vif *rwnx_mon_vif = rwnx_hw->vif_table[rwnx_hw->monitor_vif];
-            rwnx_chanctx_unlink(rwnx_mon_vif);
-            rwnx_chanctx_link(rwnx_mon_vif, ind->ch_idx, NULL);
-        }
-#endif
 		//atomic_set(&rwnx_vif->drv_conn_state, (int)RWNX_DRV_STATUS_CONNECTED);
 
     } else if (ind->status_code == WLAN_STATUS_NOT_SUPPORTED_AUTH_ALG) {
@@ -963,16 +855,9 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
             struct cfg80211_roam_info info;
             memset(&info, 0, sizeof(info));
             
-#if LINUX_VERSION_CODE < HIGH_KERNEL_VERSION
-			if (rwnx_vif->ch_index < NX_CHAN_CTXT_CNT)
-    			info.channel = rwnx_hw->chanctx_table[rwnx_vif->ch_index].chan_def.chan;
-			info.bssid = (const u8 *)ind->bssid.array;
-
-#else
 			if (rwnx_vif->ch_index < NX_CHAN_CTXT_CNT)
     			info.links[0].channel = rwnx_hw->chanctx_table[rwnx_vif->ch_index].chan_def.chan;
 			info.links[0].bssid = (const u8 *)ind->bssid.array;;
-#endif//LINUX_VERSION_CODE < HIGH_KERNEL_VERSION    
 
             info.req_ie = req_ie;
             info.req_ie_len = ind->assoc_req_ie_len;
@@ -992,9 +877,6 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
     
 exit:
     rwnx_vif->sta.is_roam = false;
-#ifdef CONFIG_DYNAMIC_PWR
-	rwnx_hw->sta_rssi_idx = ind->ap_idx;
-#endif
 
     return 0;
 }
@@ -1028,11 +910,9 @@ static inline int rwnx_rx_sm_disconnect_ind(struct rwnx_hw *rwnx_hw,
     struct sm_disconnect_ind *ind = (struct sm_disconnect_ind *)msg->param;
     struct rwnx_vif *rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
     struct net_device *dev;
-#ifdef AICWF_RX_REORDER
     struct reord_ctrl_info *reord_info, *tmp;
     u8 *macaddr;
     struct aicwf_rx_priv *rx_priv;
-#endif
 
     //RWNX_DBG(RWNX_FN_ENTRY_STR);
     AICWFDBG(LOGINFO, "%s reason code:%d \r\n", __func__, ind->reason_code);
@@ -1055,15 +935,8 @@ static inline int rwnx_rx_sm_disconnect_ind(struct rwnx_hw *rwnx_hw,
 		AICWFDBG(LOGINFO, "%s roaming no rwnx_cfg80211_unlink_bss \r\n", __func__);
 	}
 
-#ifdef CONFIG_DEBUG_FS
 	rwnx_dbgfs_unregister_rc_stat(rwnx_hw, rwnx_vif->sta.ap);
-#endif
 
-#ifdef CONFIG_BR_SUPPORT
-	struct rwnx_vif *vif = netdev_priv(dev);
-        /* clear bridge database */
-        nat25_db_cleanup(rwnx_vif);
-#endif /* CONFIG_BR_SUPPORT */
 
     if(rwnx_vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT)
         rwnx_hw->is_p2p_connected = 0;
@@ -1077,17 +950,8 @@ static inline int rwnx_rx_sm_disconnect_ind(struct rwnx_hw *rwnx_hw,
         netif_carrier_off(dev);
     }
 
-#ifdef CONFIG_RWNX_BFMER
-    /* Disable Beamformer if supported */
-    rwnx_bfmer_report_del(rwnx_hw, rwnx_vif->sta.ap);
-#endif //(CONFIG_RWNX_BFMER)
 
-#ifdef AICWF_RX_REORDER
-#ifdef AICWF_SDIO_SUPPORT
-    rx_priv = rwnx_hw->sdiodev->rx_priv;
-#else
     rx_priv = rwnx_hw->usbdev->rx_priv;
-#endif
     if((rwnx_vif->wdev.iftype == NL80211_IFTYPE_STATION) || (rwnx_vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT)) {
         macaddr = (u8*)rwnx_vif->ndev->dev_addr;
 		AICWFDBG(LOGINFO, "deinit:macaddr:%x,%x,%x,%x,%x,%x\r\n", macaddr[0],macaddr[1],macaddr[2], \
@@ -1104,7 +968,6 @@ static inline int rwnx_rx_sm_disconnect_ind(struct rwnx_hw *rwnx_hw,
     }
     else if((rwnx_vif->wdev.iftype == NL80211_IFTYPE_AP) || (rwnx_vif->wdev.iftype == NL80211_IFTYPE_P2P_GO))
         BUG();//should be not here: del_sta function
-#endif
 
     rwnx_txq_sta_deinit(rwnx_hw, rwnx_vif->sta.ap);
     rwnx_txq_tdls_vif_deinit(rwnx_vif);
@@ -1128,7 +991,6 @@ static inline int rwnx_rx_sm_external_auth_required_ind(struct rwnx_hw *rwnx_hw,
     struct sm_external_auth_required_ind *ind =
         (struct sm_external_auth_required_ind *)msg->param;
     struct rwnx_vif *rwnx_vif = rwnx_hw->vif_table[ind->vif_idx];
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 17, 0) || defined(CONFIG_WPA3_FOR_OLD_KERNEL)
     struct net_device *dev = rwnx_vif->ndev;
     struct cfg80211_external_auth_params params;
 	int ret = 0;
@@ -1167,10 +1029,6 @@ static inline int rwnx_rx_sm_external_auth_required_ind(struct rwnx_hw *rwnx_hw,
     }
 
     rwnx_external_auth_enable(rwnx_vif);
-#else
-    rwnx_send_sm_external_auth_required_rsp(rwnx_hw, rwnx_vif,
-                                            WLAN_STATUS_UNSPECIFIED_FAILURE);
-#endif
     return 0;
 }
 
@@ -1240,16 +1098,7 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
                 }
 
                 rwnx_txq_sta_init(rwnx_hw, rwnx_sta, txq_status);
-#ifdef CONFIG_DEBUG_FS
                 rwnx_dbgfs_register_rc_stat(rwnx_hw, rwnx_sta);
-#endif
-#ifdef CONFIG_RWNX_BFMER
-                // TODO: update indication to contains vht capabilties
-                if (rwnx_hw->mod_params->bfmer)
-                    rwnx_send_bfmer_enable(rwnx_hw, rwnx_sta, NULL);
-
-                rwnx_mu_group_sta_init(rwnx_sta, NULL);
-#endif /* CONFIG_RWNX_BFMER */
 
             } else {
                 WARN_ON(0);
@@ -1263,9 +1112,7 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
                 list_del_init(&rwnx_sta->list);
 
                 rwnx_txq_sta_deinit(rwnx_hw, rwnx_sta);
-#ifdef CONFIG_DEBUG_FS
                 rwnx_dbgfs_unregister_rc_stat(rwnx_hw, rwnx_sta);
-#endif
             } else {
                 WARN_ON(0);
             }
@@ -1281,9 +1128,7 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
             list_del_init(&rwnx_sta->list);
 
             rwnx_txq_sta_deinit(rwnx_hw, rwnx_sta);
-#ifdef CONFIG_DEBUG_FS
             rwnx_dbgfs_unregister_rc_stat(rwnx_hw, rwnx_sta);
-#endif
         } else {
             WARN_ON(0);
         }
@@ -1320,9 +1165,6 @@ static inline int rwnx_rx_mesh_path_update_ind(struct rwnx_hw *rwnx_hw,
     /* Check if element has been deleted */
     if (ind->delete) {
         if (found) {
-#ifdef CREATE_TRACE_POINTS
-            trace_mesh_delete_path(mesh_path);
-#endif
             /* Remove element from list */
             list_del_init(&mesh_path->list);
             /* Free the element */
@@ -1333,9 +1175,6 @@ static inline int rwnx_rx_mesh_path_update_ind(struct rwnx_hw *rwnx_hw,
         if (found) {
             // Update the Next Hop STA
             mesh_path->p_nhop_sta = &rwnx_hw->sta_table[ind->nhop_sta_idx];
-#ifdef CREATE_TRACE_POINTS
-            trace_mesh_update_path(mesh_path);
-#endif
         } else {
             // Allocate a Mesh Path structure
             mesh_path = (struct rwnx_mesh_path *)kmalloc(sizeof(struct rwnx_mesh_path), GFP_ATOMIC);
@@ -1349,9 +1188,6 @@ static inline int rwnx_rx_mesh_path_update_ind(struct rwnx_hw *rwnx_hw,
 
                 // Insert the path in the list of path
                 list_add_tail(&mesh_path->list, &rwnx_vif->ap.mpath_list);
-#ifdef CREATE_TRACE_POINTS
-                trace_mesh_create_path(mesh_path);
-#endif
             }
         }
     }
@@ -1410,7 +1246,6 @@ static inline int rwnx_rx_mesh_proxy_update_ind(struct rwnx_hw *rwnx_hw,
 
     return 0;
 }
-#endif /* CONFIG_RWNX_FULLMAC */
 
 /***************************************************************************
  * Messages from APM task
@@ -1429,7 +1264,6 @@ static inline int rwnx_rx_dbg_error_ind(struct rwnx_hw *rwnx_hw,
     return 0;
 }
 
-#ifdef CONFIG_RWNX_FULLMAC
 
 static msg_cb_fct mm_hdlrs[MSG_I(MM_MAX)] = {
     [MSG_I(MM_CHANNEL_SWITCH_IND)]     = rwnx_rx_chan_switch_ind,
@@ -1475,7 +1309,6 @@ static msg_cb_fct mesh_hdlrs[MSG_I(MESH_MAX)] = {
     [MSG_I(MESH_PROXY_UPDATE_IND)] = rwnx_rx_mesh_proxy_update_ind,
 };
 
-#endif /* CONFIG_RWNX_FULLMAC */
 
 static msg_cb_fct dbg_hdlrs[MSG_I(DBG_MAX)] = {
     [MSG_I(DBG_ERROR_IND)]                = rwnx_rx_dbg_error_ind,
@@ -1491,14 +1324,12 @@ static msg_cb_fct tdls_hdlrs[MSG_I(TDLS_MAX)] = {
 static msg_cb_fct *msg_hdlrs[] = {
     [TASK_MM]    = mm_hdlrs,
     [TASK_DBG]   = dbg_hdlrs,
-#ifdef CONFIG_RWNX_FULLMAC
     [TASK_TDLS]  = tdls_hdlrs,
     [TASK_SCANU] = scan_hdlrs,
     [TASK_ME]    = me_hdlrs,
     [TASK_SM]    = sm_hdlrs,
     [TASK_APM]   = apm_hdlrs,
     [TASK_MESH]  = mesh_hdlrs,
-#endif /* CONFIG_RWNX_FULLMAC */
 };
 
 /**
@@ -1528,31 +1359,5 @@ void rwnx_rx_handle_print(struct rwnx_hw *rwnx_hw, u8 *msg, u32 len)
 
     printk("FWLOG: %s", msg);
 
-#ifdef CONFIG_RWNX_DEBUGFS
-    data_end = rwnx_hw->debugfs.fw_log.buf.dataend;
-
-    if (!rwnx_hw->debugfs.fw_log.buf.data)
-        return ;
-
-    //printk("end=%lx, len=%d\n", (unsigned long)rwnx_hw->debugfs.fw_log.buf.end, len);
-
-    spin_lock_bh(&rwnx_hw->debugfs.fw_log.lock);
-
-    if (rwnx_hw->debugfs.fw_log.buf.end + len > data_end) {
-        int rem = data_end - rwnx_hw->debugfs.fw_log.buf.end;
-        memcpy(rwnx_hw->debugfs.fw_log.buf.end, msg, rem);
-        memcpy(rwnx_hw->debugfs.fw_log.buf.data, &msg[rem], len - rem);
-        rwnx_hw->debugfs.fw_log.buf.end = rwnx_hw->debugfs.fw_log.buf.data + (len - rem);
-    } else {
-        memcpy(rwnx_hw->debugfs.fw_log.buf.end, msg, len);
-        rwnx_hw->debugfs.fw_log.buf.end += len;
-    }
-
-    rwnx_hw->debugfs.fw_log.buf.size += len;
-    if (rwnx_hw->debugfs.fw_log.buf.size > FW_LOG_SIZE)
-        rwnx_hw->debugfs.fw_log.buf.size = FW_LOG_SIZE;
-
-    spin_unlock_bh(&rwnx_hw->debugfs.fw_log.lock);
-#endif
 }
 

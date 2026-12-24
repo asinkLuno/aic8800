@@ -55,12 +55,8 @@ enum
     TASK_RXU,
     /// RM task
     TASK_RM,
-#if defined CONFIG_RWNX_FULLMAC || defined CONFIG_RWNX_FHOST
     // This is used to define the last task that is running on the EMB processor
     TASK_LAST_EMB = TASK_RM,
-#else
-#error "Need to define SOFTMAC or FULLMAC"
-#endif
     // nX API task
     TASK_API,
     TASK_MAX,
@@ -1223,7 +1219,6 @@ struct mm_set_p2p_noa_req
     u32_l start_offset;
 };
 
-#ifdef AICWF_ARP_OFFLOAD
 struct mm_set_arpoffload_en_req
 {
 	u32_l ipaddr;
@@ -1235,7 +1230,6 @@ struct mm_set_arpoffload_en_cfm
 {
 	u8_l status;
 };
-#endif
 
 struct mm_set_agg_disable_req
 {

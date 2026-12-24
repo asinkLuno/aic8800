@@ -19,9 +19,6 @@
 #include "rwnx_compat.h"
 #include "aicwf_txrxif.h"
 #include "rwnx_main.h"
-#ifdef CONFIG_RWNX_MON_XMIT
-#include <net/ieee80211_radiotap.h>
-#endif
 
 /******************************************************************************
  * Power Save functions
@@ -45,9 +42,6 @@ void rwnx_set_traffic_status(struct rwnx_hw *rwnx_hw,
     } else {
         bool uapsd = (ps_id != LEGACY_PS_ID);
         rwnx_send_me_traffic_ind(rwnx_hw, sta->sta_idx, uapsd, available);
-#ifdef CREATE_TRACE_POINTS
-        trace_ps_traffic_update(sta->sta_idx, available, uapsd);
-#endif
     }
 }
 
@@ -82,9 +76,6 @@ void rwnx_ps_bh_enable(struct rwnx_hw *rwnx_hw, struct rwnx_sta *sta,
     struct rwnx_txq *txq;
 
     if (enable) {
-#ifdef CREATE_TRACE_POINTS
-        trace_ps_enable(sta);
-#endif
         spin_lock_bh(&rwnx_hw->tx_lock);
         sta->ps.active = true;
         sta->ps.sp_cnt[LEGACY_PS_ID] = 0;
@@ -113,9 +104,6 @@ void rwnx_ps_bh_enable(struct rwnx_hw *rwnx_hw, struct rwnx_sta *sta,
         //if (sta->ps.pkt_ready[UAPSD_ID])
         //    rwnx_set_traffic_status(rwnx_hw, sta, true, UAPSD_ID);
     } else {
-#ifdef CREATE_TRACE_POINTS
-		trace_ps_disable(sta->sta_idx);
-#endif
         spin_lock_bh(&rwnx_hw->tx_lock);
         sta->ps.active = false;
 
@@ -176,9 +164,6 @@ void rwnx_ps_bh_traffic_req(struct rwnx_hw *rwnx_hw, struct rwnx_sta *sta,
 		//AICWFDBG(LOGERROR, "sta(%d) %pM is not in Power Save mode", sta->sta_idx, sta->mac_addr);
     	return;
     }
-#ifdef CREATE_TRACE_POINTS
-    trace_ps_traffic_req(sta, pkt_req, ps_id);
-#endif
     spin_lock_bh(&rwnx_hw->tx_lock);
 
     /* Fw may ask to stop a service period with PS_SP_INTERRUPTED. This only
@@ -436,9 +421,7 @@ u16 rwnx_select_txq(struct rwnx_vif *rwnx_vif, struct sk_buff *skb)
         netdev_queue = nx_bcmc_txq_ndev_idx;
     }
     
-#ifndef CONFIG_ONE_TXQ
     BUG_ON(netdev_queue >= NX_NB_NDEV_TXQ);
-#endif
 
     return netdev_queue;
 }
@@ -466,9 +449,6 @@ static inline void rwnx_set_more_data_flag(struct rwnx_hw *rwnx_hw,
     if (unlikely(sta->ps.active)) {
         sta->ps.pkt_ready[txq->ps_id]--;
         sta->ps.sp_cnt[txq->ps_id]--;
-#ifdef CREATE_TRACE_POINTS
-        trace_ps_push(sta);
-#endif
         if (((txq->ps_id == UAPSD_ID) || (vif->wdev.iftype == NL80211_IFTYPE_MESH_POINT) || (sta->tdls.active))
                 && !sta->ps.sp_cnt[txq->ps_id]) {
             sw_txhdr->desc.host.flags |= TXU_CNTRL_EOSP;
@@ -579,16 +559,6 @@ void rwnx_tx_push(struct rwnx_hw *rwnx_hw, struct rwnx_txhdr *txhdr, int flags)
         txq->pkt_sent++;
     }
 
-#ifdef CONFIG_RWNX_AMSDUS_TX
-    if (txq->amsdu == sw_txhdr) {
-        WARN((flags & RWNX_PUSH_RETRY), "End A-MSDU on a retry");
-        rwnx_hw->stats.amsdus[sw_txhdr->amsdu.nb - 1].done++;
-        txq->amsdu = NULL;
-    } else if (!(flags & RWNX_PUSH_RETRY) &&
-               !(sw_txhdr->desc.host.flags & TXU_CNTRL_AMSDU)) {
-        rwnx_hw->stats.amsdus[0].done++;
-    }
-#endif /* CONFIG_RWNX_AMSDUS_TX */
 
     /* Wait here to update hw_queue, as for multicast STA hwq may change
        between queue and push (because of PS) */
@@ -596,54 +566,16 @@ void rwnx_tx_push(struct rwnx_hw *rwnx_hw, struct rwnx_txhdr *txhdr, int flags)
 
     //sw_txhdr->desc.host.packet_addr = hw_queue; //use packet_addr field for hw_txq
     sw_txhdr->desc.host.ac = hw_queue; //use ac field for hw_txq
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    /* MU group is only selected during hwq processing */
-    sw_txhdr->desc.host.mumimo_info = txq->mumimo_info;
-    user = RWNX_TXQ_POS_ID(txq);
-#endif /* CONFIG_RWNX_MUMIMO_TX */
 
     if (sw_txhdr->rwnx_sta) {
         /* only for AP mode */
         rwnx_set_more_data_flag(rwnx_hw, sw_txhdr);
     }
-#ifdef CREATE_TRACE_POINTS
-    trace_push_desc(skb, sw_txhdr, flags);
-#endif
     txq->pkt_pushed[user]++;
     //printk("txq->credits=%d\n",txq->credits);
 
     if (txq->push_limit)
         txq->push_limit--;
-#ifdef  AICWF_SDIO_SUPPORT
-    if( ((sw_txhdr->desc.host.flags & TXU_CNTRL_MGMT) && \
-	((*(skb->data+sw_txhdr->headroom)==0xd0) || (*(skb->data+sw_txhdr->headroom)==0x10) || (*(skb->data+sw_txhdr->headroom)==0x30))) || \
-        (sw_txhdr->desc.host.ethertype == 0x8e88) ) { // 0xd0:Action, 0x10:AssocRsp, 0x8e88:EAPOL
-        sw_txhdr->need_cfm = 1;
-        sw_txhdr->desc.host.status_desc_addr = ((1<<31) | rwnx_hw->sdio_env.txdesc_free_idx[0]);
-        aicwf_sdio_host_txdesc_push(&(rwnx_hw->sdio_env), 0, (long)skb);
-		AICWFDBG(LOGINFO, "need cfm ethertype:%8x,user_idx=%d, skb=%p sta_idx:%d\n", 
-			sw_txhdr->desc.host.ethertype, 
-			rwnx_hw->sdio_env.txdesc_free_idx[0], 
-			skb,
-			sw_txhdr->desc.host.staid);
-    } else {
-        sw_txhdr->need_cfm = 0;
-        if (sw_txhdr->raw_frame) {
-            sw_txhdr->desc.host.flags |= TXU_CNTRL_MGMT;
-        }
-        if (sw_txhdr->fixed_rate) {
-            sw_txhdr->desc.host.status_desc_addr = (0x01UL << 30) | sw_txhdr->rate_config;
-        } else {
-            sw_txhdr->desc.host.status_desc_addr = 0;
-        }
-
-        sw_txhdr->rwnx_vif->net_stats.tx_packets++;
-        sw_txhdr->rwnx_vif->net_stats.tx_bytes += sw_txhdr->frame_len;
-        rwnx_hw->stats.last_tx = jiffies;
-    }
-    aicwf_frame_tx((void *)(rwnx_hw->sdiodev), skb);
-#endif
-#ifdef AICWF_USB_SUPPORT
     if( ((sw_txhdr->desc.host.flags & TXU_CNTRL_MGMT) && \
 	((*(skb->data+sw_txhdr->headroom)==0xd0) || (*(skb->data+sw_txhdr->headroom)==0x10) || (*(skb->data+sw_txhdr->headroom)==0x30))) || \
         (sw_txhdr->desc.host.ethertype == 0x8e88) || (sw_txhdr->desc.host.ethertype == 0xb488)) {
@@ -679,7 +611,6 @@ void rwnx_tx_push(struct rwnx_hw *rwnx_hw, struct rwnx_txhdr *txhdr, int flags)
         rwnx_hw->stats.last_tx = jiffies;
     }
     aicwf_frame_tx((void *)(rwnx_hw->usbdev), skb);
-#endif
     rwnx_hw->stats.cfm_balance[hw_queue]++;
 }
 
@@ -710,10 +641,6 @@ static void rwnx_tx_retry(struct rwnx_hw *rwnx_hw, struct sk_buff *skb,
         /* update sw desc */
 		sw_txhdr->desc.host.flags |= TXU_CNTRL_RETRY;
 
-        #ifdef CONFIG_RWNX_AMSDUS_TX
-        if (sw_txhdr->desc.host.flags & TXU_CNTRL_AMSDU)
-            rwnx_hw->stats.amsdus[sw_txhdr->amsdu.nb - 1].failed++;
-        #endif
     }
 
     /* MORE_DATA will be re-set if needed when pkt will be repushed */
@@ -732,443 +659,9 @@ static void rwnx_tx_retry(struct rwnx_hw *rwnx_hw, struct sk_buff *skb,
 }
 
 
-#ifdef CONFIG_RWNX_AMSDUS_TX
-/* return size of subframe (including header) */
-static inline int rwnx_amsdu_subframe_length(struct ethhdr *eth, int eth_len)
-{
-    /* ethernet header is replaced with amdsu header that have the same size
-       Only need to check if LLC/SNAP header will be added */
-    int len = eth_len;
-
-    if (ntohs(eth->h_proto) >= ETH_P_802_3_MIN) {
-        len += sizeof(rfc1042_header) + 2;
-    }
-
-    return len;
-}
-
-static inline bool rwnx_amsdu_is_aggregable(struct sk_buff *skb)
-{
-    /* need to add some check on buffer to see if it can be aggregated ? */
-    return true;
-}
 
 
-/**
- * rwnx_amsdu_del_subframe_header - remove AMSDU header
- *
- * amsdu_txhdr: amsdu tx descriptor
- *
- * Move back the ethernet header at the "beginning" of the data buffer.
- * (which has been moved in @rwnx_amsdu_add_subframe_header)
- */
-static void rwnx_amsdu_del_subframe_header(struct rwnx_amsdu_txhdr *amsdu_txhdr)
-{
-    struct sk_buff *skb = amsdu_txhdr->skb;
-    struct ethhdr *eth;
-    u8 *pos;
 
-    pos = skb->data;
-    pos += sizeof(struct rwnx_amsdu_txhdr);
-    eth = (struct ethhdr*)pos;
-    pos += amsdu_txhdr->pad + sizeof(struct ethhdr);
-
-    if (ntohs(eth->h_proto) >= ETH_P_802_3_MIN) {
-        pos += sizeof(rfc1042_header) + 2;
-    }
-
-    memmove(pos, eth, sizeof(*eth));
-    skb_pull(skb, (pos - skb->data));
-}
-
-/**
- * rwnx_amsdu_add_subframe_header - Add AMSDU header and link subframe
- *
- * @rwnx_hw Driver main data
- * @skb Buffer to aggregate
- * @sw_txhdr Tx descriptor for the first A-MSDU subframe
- *
- * return 0 on sucess, -1 otherwise
- *
- * This functions Add A-MSDU header and LLC/SNAP header in the buffer
- * and update sw_txhdr of the first subframe to link this buffer.
- * If an error happens, the buffer will be queued as a normal buffer.
- *
- *
- *            Before           After
- *         +-------------+  +-------------+
- *         | HEADROOM    |  | HEADROOM    |
- *         |             |  +-------------+ <- data
- *         |             |  | amsdu_txhdr |
- *         |             |  | * pad size  |
- *         |             |  +-------------+
- *         |             |  | ETH hdr     | keep original eth hdr
- *         |             |  |             | to restore it once transmitted
- *         |             |  +-------------+ <- packet_addr[x]
- *         |             |  | Pad         |
- *         |             |  +-------------+
- * data -> +-------------+  | AMSDU HDR   |
- *         | ETH hdr     |  +-------------+
- *         |             |  | LLC/SNAP    |
- *         +-------------+  +-------------+
- *         | DATA        |  | DATA        |
- *         |             |  |             |
- *         +-------------+  +-------------+
- *
- * Called with tx_lock hold
- */
-static int rwnx_amsdu_add_subframe_header(struct rwnx_hw *rwnx_hw,
-                                          struct sk_buff *skb,
-                                          struct rwnx_sw_txhdr *sw_txhdr)
-{
-    struct rwnx_amsdu *amsdu = &sw_txhdr->amsdu;
-    struct rwnx_amsdu_txhdr *amsdu_txhdr;
-    struct ethhdr *amsdu_hdr, *eth = (struct ethhdr *)skb->data;
-    int headroom_need, map_len, msdu_len;
-    dma_addr_t dma_addr;
-    u8 *pos, *map_start;
-
-    msdu_len = skb->len - sizeof(*eth);
-    headroom_need = sizeof(*amsdu_txhdr) + amsdu->pad +
-        sizeof(*amsdu_hdr);
-    if (ntohs(eth->h_proto) >= ETH_P_802_3_MIN) {
-        headroom_need += sizeof(rfc1042_header) + 2;
-        msdu_len += sizeof(rfc1042_header) + 2;
-    }
-
-    /* we should have enough headroom (checked in xmit) */
-    if (WARN_ON(skb_headroom(skb) < headroom_need)) {
-        return -1;
-    }
-
-    /* allocate headroom */
-    pos = skb_push(skb, headroom_need);
-    amsdu_txhdr = (struct rwnx_amsdu_txhdr *)pos;
-    pos += sizeof(*amsdu_txhdr);
-
-    /* move eth header */
-    memmove(pos, eth, sizeof(*eth));
-    eth = (struct ethhdr *)pos;
-    pos += sizeof(*eth);
-
-    /* Add padding from previous subframe */
-    map_start = pos;
-    memset(pos, 0, amsdu->pad);
-    pos += amsdu->pad;
-
-    /* Add AMSDU hdr */
-    amsdu_hdr = (struct ethhdr *)pos;
-    memcpy(amsdu_hdr->h_dest, eth->h_dest, ETH_ALEN);
-    memcpy(amsdu_hdr->h_source, eth->h_source, ETH_ALEN);
-    amsdu_hdr->h_proto = htons(msdu_len);
-    pos += sizeof(*amsdu_hdr);
-
-    if (ntohs(eth->h_proto) >= ETH_P_802_3_MIN) {
-        memcpy(pos, rfc1042_header, sizeof(rfc1042_header));
-        pos += sizeof(rfc1042_header);
-    }
-
-    /* MAP (and sync) memory for DMA */
-    map_len = msdu_len + amsdu->pad + sizeof(*amsdu_hdr);
-    dma_addr = dma_map_single(rwnx_hw->dev, map_start, map_len,
-                              DMA_BIDIRECTIONAL);
-    if (WARN_ON(dma_mapping_error(rwnx_hw->dev, dma_addr))) {
-        pos -= sizeof(*eth);
-        memmove(pos, eth, sizeof(*eth));
-        skb_pull(skb, headroom_need);
-        return -1;
-    }
-
-    /* update amdsu_txhdr */
-    amsdu_txhdr->map_len = map_len;
-    amsdu_txhdr->dma_addr = dma_addr;
-    amsdu_txhdr->skb = skb;
-    amsdu_txhdr->pad = amsdu->pad;
-    amsdu_txhdr->msdu_len = msdu_len;
-
-    /* update rwnx_sw_txhdr (of the first subframe) */
-    BUG_ON(amsdu->nb != sw_txhdr->desc.host.packet_cnt);
-    sw_txhdr->desc.host.packet_addr[amsdu->nb] = dma_addr;
-    sw_txhdr->desc.host.packet_len[amsdu->nb] = map_len;
-    sw_txhdr->desc.host.packet_cnt++;
-    amsdu->nb++;
-
-    amsdu->pad = AMSDU_PADDING(map_len - amsdu->pad);
-    list_add_tail(&amsdu_txhdr->list, &amsdu->hdrs);
-    amsdu->len += map_len;
-
-    rwnx_ipc_sta_buffer(rwnx_hw, sw_txhdr->txq->sta,
-                        sw_txhdr->txq->tid, msdu_len);
-
-    trace_amsdu_subframe(sw_txhdr);
-    return 0;
-}
-
-/**
- * rwnx_amsdu_add_subframe - Add this buffer as an A-MSDU subframe if possible
- *
- * @rwnx_hw Driver main data
- * @skb Buffer to aggregate if possible
- * @sta Destination STA
- * @txq sta's txq used for this buffer
- *
- * Tyr to aggregate the buffer in an A-MSDU. If it succeed then the
- * buffer is added as a new A-MSDU subframe with AMSDU and LLC/SNAP
- * headers added (so FW won't have to modify this subframe).
- *
- * To be added as subframe :
- * - sta must allow amsdu
- * - buffer must be aggregable (to be defined)
- * - at least one other aggregable buffer is pending in the queue
- *  or an a-msdu (with enough free space) is currently in progress
- *
- * returns true if buffer has been added as A-MDSP subframe, false otherwise
- *
- */
-static bool rwnx_amsdu_add_subframe(struct rwnx_hw *rwnx_hw, struct sk_buff *skb,
-                                    struct rwnx_sta *sta, struct rwnx_txq *txq)
-{
-    bool res = false;
-    struct ethhdr *eth;
-
-    /* immediately return if amsdu are not allowed for this sta */
-    if (!txq->amsdu_len || rwnx_hw->mod_params->amsdu_maxnb < 2 ||
-        !rwnx_amsdu_is_aggregable(skb)
-       )
-        return false;
-
-    spin_lock_bh(&rwnx_hw->tx_lock);
-    if (txq->amsdu) {
-        /* aggreagation already in progress, add this buffer if enough space
-           available, otherwise end the current amsdu */
-        struct rwnx_sw_txhdr *sw_txhdr = txq->amsdu;
-        eth = (struct ethhdr *)(skb->data);
-
-        if (((sw_txhdr->amsdu.len + sw_txhdr->amsdu.pad +
-              rwnx_amsdu_subframe_length(eth, skb->len)) > txq->amsdu_len) ||
-            rwnx_amsdu_add_subframe_header(rwnx_hw, skb, sw_txhdr)) {
-            txq->amsdu = NULL;
-            goto end;
-        }
-
-        if (sw_txhdr->amsdu.nb >= rwnx_hw->mod_params->amsdu_maxnb) {
-            rwnx_hw->stats.amsdus[sw_txhdr->amsdu.nb - 1].done++;
-            /* max number of subframes reached */
-            txq->amsdu = NULL;
-        }
-    } else {
-        /* Check if a new amsdu can be started with the previous buffer
-           (if any) and this one */
-        struct sk_buff *skb_prev = skb_peek_tail(&txq->sk_list);
-        struct rwnx_txhdr *txhdr;
-        struct rwnx_sw_txhdr *sw_txhdr;
-        int len1, len2;
-
-        if (!skb_prev || !rwnx_amsdu_is_aggregable(skb_prev))
-            goto end;
-
-        txhdr = (struct rwnx_txhdr *)skb_prev->data;
-        sw_txhdr = txhdr->sw_hdr;
-        if ((sw_txhdr->amsdu.len) ||
-            (sw_txhdr->desc.host.flags & TXU_CNTRL_RETRY))
-            /* previous buffer is already a complete amsdu or a retry */
-            goto end;
-
-        eth = (struct ethhdr *)(skb_prev->data + sw_txhdr->headroom);
-        len1 = rwnx_amsdu_subframe_length(eth, (sw_txhdr->frame_len +
-                                                sizeof(struct ethhdr)));
-
-        eth = (struct ethhdr *)(skb->data);
-        len2 = rwnx_amsdu_subframe_length(eth, skb->len);
-
-        if (len1 + AMSDU_PADDING(len1) + len2 > txq->amsdu_len)
-            /* not enough space to aggregate those two buffers */
-            goto end;
-
-        /* Add subframe header.
-           Note: Fw will take care of adding AMDSU header for the first
-           subframe while generating 802.11 MAC header */
-        INIT_LIST_HEAD(&sw_txhdr->amsdu.hdrs);
-        sw_txhdr->amsdu.len = len1;
-        sw_txhdr->amsdu.nb = 1;
-        sw_txhdr->amsdu.pad = AMSDU_PADDING(len1);
-        if (rwnx_amsdu_add_subframe_header(rwnx_hw, skb, sw_txhdr))
-            goto end;
-
-        sw_txhdr->desc.host.flags |= TXU_CNTRL_AMSDU;
-
-        if (sw_txhdr->amsdu.nb < rwnx_hw->mod_params->amsdu_maxnb)
-            txq->amsdu = sw_txhdr;
-        else
-            rwnx_hw->stats.amsdus[sw_txhdr->amsdu.nb - 1].done++;
-    }
-
-    res = true;
-
-  end:
-    spin_unlock_bh(&rwnx_hw->tx_lock);
-    return res;
-}
-#endif /* CONFIG_RWNX_AMSDUS_TX */
-
-#ifdef CONFIG_BR_SUPPORT
-int aic_br_client_tx(struct rwnx_vif *vif, struct sk_buff **pskb)
-{
-	struct sk_buff *skb = *pskb;
-
-	/* if(check_fwstate(pmlmepriv, WIFI_STATION_STATE|WIFI_ADHOC_STATE) == _TRUE) */
-	{
-		void dhcp_flag_bcast(struct rwnx_vif *vif, struct sk_buff *skb);
-		int res, is_vlan_tag = 0, i, do_nat25 = 1;
-		unsigned short vlan_hdr = 0;
-		void *br_port = NULL;
-
-		/* mac_clone_handle_frame(priv, skb); */
-
-		rcu_read_lock();
-		br_port = rcu_dereference(vif->ndev->rx_handler_data);
-		rcu_read_unlock();
-#ifdef BR_SUPPORT_DEBUG
-		printk("SA=%pM, br_mac=%pM, type=0x%x, da[0]=%x, scdb=%pM, vif_type=%d\n", skb->data + MACADDRLEN,  vif->br_mac, *((unsigned short *)(skb->data + MACADDRLEN * 2)),
-			skb->data[0], vif->scdb_mac,RWNX_VIF_TYPE(vif));
-#endif
-        spin_lock_bh(&vif->br_ext_lock);
-		if (!(skb->data[0] & 1) &&
-		    br_port &&
-		    memcmp(skb->data + MACADDRLEN, vif->br_mac, MACADDRLEN) &&
-		    *((unsigned short *)(skb->data + MACADDRLEN * 2)) != __constant_htons(ETH_P_8021Q) &&
-		    *((unsigned short *)(skb->data + MACADDRLEN * 2)) == __constant_htons(ETH_P_IP) &&
-		    !memcmp(vif->scdb_mac, skb->data + MACADDRLEN, MACADDRLEN) && vif->scdb_entry) {
-			memcpy(skb->data + MACADDRLEN, vif->ndev->dev_addr, MACADDRLEN);
-			vif->scdb_entry->ageing_timer = jiffies;
-            spin_unlock_bh(&vif->br_ext_lock);
-		} else
-			/* if (!priv->pmib->ethBrExtInfo.nat25_disable)		 */
-		{
-			/*			if (priv->dev->br_port &&
-			 *				 !memcmp(skb->data+MACADDRLEN, priv->br_mac, MACADDRLEN)) { */
-			if (*((unsigned short *)(skb->data + MACADDRLEN * 2)) == __constant_htons(ETH_P_8021Q)) {
-				is_vlan_tag = 1;
-				vlan_hdr = *((unsigned short *)(skb->data + MACADDRLEN * 2 + 2));
-				for (i = 0; i < 6; i++)
-					*((unsigned short *)(skb->data + MACADDRLEN * 2 + 2 - i * 2)) = *((unsigned short *)(skb->data + MACADDRLEN * 2 - 2 - i * 2));
-				skb_pull(skb, 4);
-			}
-			/* if SA == br_mac && skb== IP  => copy SIP to br_ip ?? why */
-			if (!memcmp(skb->data + MACADDRLEN, vif->br_mac, MACADDRLEN) &&
-			    (*((unsigned short *)(skb->data + MACADDRLEN * 2)) == __constant_htons(ETH_P_IP)))
-				memcpy(vif->br_ip, skb->data + WLAN_ETHHDR_LEN + 12, 4);
-
-			if (*((unsigned short *)(skb->data + MACADDRLEN * 2)) == __constant_htons(ETH_P_IP)) {
-				if (memcmp(vif->scdb_mac, skb->data + MACADDRLEN, MACADDRLEN)) {
-					void *scdb_findEntry(struct rwnx_vif *vif, unsigned char *macAddr, unsigned char *ipAddr);
-
-					vif->scdb_entry = (struct nat25_network_db_entry *)scdb_findEntry(vif,
-						skb->data + MACADDRLEN, skb->data + WLAN_ETHHDR_LEN + 12);
-					if (vif->scdb_entry != NULL) {
-						memcpy(vif->scdb_mac, skb->data + MACADDRLEN, MACADDRLEN);
-						memcpy(vif->scdb_ip, skb->data + WLAN_ETHHDR_LEN + 12, 4);
-						vif->scdb_entry->ageing_timer = jiffies;
-						do_nat25 = 0;
-					}
-				} else {
-					if (vif->scdb_entry) {
-						vif->scdb_entry->ageing_timer = jiffies;
-						do_nat25 = 0;
-					} else {
-						memset(vif->scdb_mac, 0, MACADDRLEN);
-						memset(vif->scdb_ip, 0, 4);
-					}
-				}
-			}
-			spin_unlock_bh(&vif->br_ext_lock);
-			if (do_nat25) {
-				int nat25_db_handle(struct rwnx_vif *vif, struct sk_buff *skb, int method);
-				if (nat25_db_handle(vif, skb, NAT25_CHECK) == 0) {
-					struct sk_buff *newskb;
-
-					if (is_vlan_tag) {
-						skb_push(skb, 4);
-						for (i = 0; i < 6; i++)
-							*((unsigned short *)(skb->data + i * 2)) = *((unsigned short *)(skb->data + 4 + i * 2));
-						*((unsigned short *)(skb->data + MACADDRLEN * 2)) = __constant_htons(ETH_P_8021Q);
-						*((unsigned short *)(skb->data + MACADDRLEN * 2 + 2)) = vlan_hdr;
-					}
-
-					newskb = skb_copy(skb, in_interrupt() ? GFP_ATOMIC : GFP_KERNEL);
-					if (newskb == NULL) {
-						/* priv->ext_stats.tx_drops++; */
-						printk("TX DROP: skb_copy fail!\n");
-						/* goto stop_proc; */
-						return -1;
-					}
-					dev_kfree_skb_any(skb);
-
-					*pskb = skb = newskb;
-					if (is_vlan_tag) {
-						vlan_hdr = *((unsigned short *)(skb->data + MACADDRLEN * 2 + 2));
-						for (i = 0; i < 6; i++)
-							*((unsigned short *)(skb->data + MACADDRLEN * 2 + 2 - i * 2)) = *((unsigned short *)(skb->data + MACADDRLEN * 2 - 2 - i * 2));
-						skb_pull(skb, 4);
-					}
-				}
-
-				if (skb_is_nonlinear(skb))
-					printk("%s(): skb_is_nonlinear!!\n", __FUNCTION__);
-
-
-				res = skb_linearize(skb);
-				if (res < 0) {
-					printk("TX DROP: skb_linearize fail!\n");
-					/* goto free_and_stop; */
-					return -1;
-				}
-
-				res = nat25_db_handle(vif, skb, NAT25_INSERT);
-				if (res < 0) {
-					if (res == -2) {
-						/* priv->ext_stats.tx_drops++; */
-						printk("TX DROP: nat25_db_handle fail!\n");
-						/* goto free_and_stop; */
-						return -1;
-
-					}
-					/* we just print warning message and let it go */
-					/* DEBUG_WARN("%s()-%d: nat25_db_handle INSERT Warning!\n", __FUNCTION__, __LINE__); */
-					/* return -1; */ /* return -1 will cause system crash on 2011/08/30! */
-					return 0;
-				}
-			}
-
-			memcpy(skb->data + MACADDRLEN, vif->ndev->dev_addr, MACADDRLEN);
-
-			dhcp_flag_bcast(vif, skb);
-
-			if (is_vlan_tag) {
-				skb_push(skb, 4);
-				for (i = 0; i < 6; i++)
-					*((unsigned short *)(skb->data + i * 2)) = *((unsigned short *)(skb->data + 4 + i * 2));
-				*((unsigned short *)(skb->data + MACADDRLEN * 2)) = __constant_htons(ETH_P_8021Q);
-				*((unsigned short *)(skb->data + MACADDRLEN * 2 + 2)) = vlan_hdr;
-			}
-		}
-
-		/* check if SA is equal to our MAC */
-		if (memcmp(skb->data + MACADDRLEN, vif->ndev->dev_addr, MACADDRLEN)) {
-			/* priv->ext_stats.tx_drops++; */
-			printk("TX DROP: untransformed frame SA:%02X%02X%02X%02X%02X%02X!\n",
-				skb->data[6], skb->data[7], skb->data[8], skb->data[9], skb->data[10], skb->data[11]);
-			/* goto free_and_stop; */
-			return -1;
-		}
-	}
-	printk("%s:exit\n",__func__);
-	return 0;
-}
-#endif /* CONFIG_BR_SUPPORT */
-
-
-#ifdef CONFIG_FILTER_TCP_ACK
 /* return:
  *      0, msg buf freed by the real driver
  *      others, skb need free by the caller,remember not use msg->skb!
@@ -1207,27 +700,7 @@ int intf_tx(struct rwnx_hw *priv,struct msg_buf *msg)
 	if (txq->idx == TXQ_INACTIVE)
 		goto free;
 
-#ifdef CONFIG_RWNX_AMSDUS_TX
-	if (rwnx_amsdu_add_subframe(rwnx_hw, skb, sta, txq))
-		return NETDEV_TX_OK;
-#endif
 
-#ifdef CONFIG_BR_SUPPORT
-		 if (1) {//(check_fwstate(&padapter->mlmepriv, WIFI_STATION_STATE | WIFI_ADHOC_STATE) == _TRUE) {
-			 void *br_port = NULL;
-
-			 rcu_read_lock();
-			 br_port = rcu_dereference(rwnx_vif->ndev->rx_handler_data);
-			 rcu_read_unlock();
-
-			 if (br_port) {
-				 s32 res = aic_br_client_tx(rwnx_vif, &skb);
-				 if (res == -1) {
-					 goto free;
-				 }
-			 }
-		 }
-#endif /* CONFIG_BR_SUPPORT */
 
 
 	/* Retrieve the pointer to the Ethernet data */
@@ -1257,10 +730,6 @@ int intf_tx(struct rwnx_hw *priv,struct msg_buf *msg)
 	sw_txhdr->headroom	= headroom;
 	sw_txhdr->map_len	= skb->len - offsetof(struct rwnx_txhdr, hw_hdr);
 
-#ifdef CONFIG_RWNX_AMSDUS_TX
-	sw_txhdr->amsdu.len = 0;
-	sw_txhdr->amsdu.nb = 0;
-#endif
 	sw_txhdr->raw_frame = 0;
 	sw_txhdr->fixed_rate = 0;
 	sw_txhdr->cookie = 0;
@@ -1295,11 +764,7 @@ int intf_tx(struct rwnx_hw *priv,struct msg_buf *msg)
 		}
 	}
 
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-	desc->host.packet_len[0] = frame_len;
-#else
 	desc->host.packet_len = frame_len;
-#endif
 
 	txhdr->hw_hdr.cfm.status.value = 0;
 
@@ -1327,7 +792,6 @@ free:
 
 	return 0;//NETDEV_TX_OK
 }
-#endif
 
 
 /**
@@ -1360,13 +824,8 @@ netdev_tx_t rwnx_start_xmit(struct sk_buff *skb, struct net_device *dev)
     u8 tid;
     
     struct ethhdr eth_t;
-#ifdef CONFIG_FILTER_TCP_ACK
     struct msg_buf *msgbuf;
-#endif
 
-#ifdef CONFIG_ONE_TXQ
-    skb->queue_mapping = rwnx_select_txq(rwnx_vif, skb);
-#endif
 
 
     sk_pacing_shift_update(skb->sk, rwnx_hw->tcp_pacing_shift);
@@ -1388,7 +847,6 @@ netdev_tx_t rwnx_start_xmit(struct sk_buff *skb, struct net_device *dev)
 	if(skb->priority < 3)
 		skb->priority = 0;
 
-#ifdef CONFIG_FILTER_TCP_ACK
 	if(cpu_to_le16(skb->len) <= MAX_TCP_ACK){
         msgbuf=intf_tcp_alloc_msg(msgbuf);
         msgbuf->rwnx_vif=rwnx_vif;
@@ -1400,7 +858,6 @@ netdev_tx_t rwnx_start_xmit(struct sk_buff *skb, struct net_device *dev)
             kfree(msgbuf);
         }
 	}
-#endif
     memcpy(&eth_t, skb->data, sizeof(struct ethhdr));
 
     /* Get the STA id and TID information */
@@ -1412,27 +869,7 @@ netdev_tx_t rwnx_start_xmit(struct sk_buff *skb, struct net_device *dev)
     if (txq->idx == TXQ_INACTIVE)
         goto free;
 
-#ifdef CONFIG_RWNX_AMSDUS_TX
-    if (rwnx_amsdu_add_subframe(rwnx_hw, skb, sta, txq))
-        return NETDEV_TX_OK;
-#endif
 
-#ifdef CONFIG_BR_SUPPORT
-    if (1) {//(check_fwstate(&padapter->mlmepriv, WIFI_STATION_STATE | WIFI_ADHOC_STATE) == _TRUE) {
-        void *br_port = NULL;
-
-        rcu_read_lock();
-        br_port = rcu_dereference(rwnx_vif->ndev->rx_handler_data);
-        rcu_read_unlock();
-
-        if (br_port) {
-            s32 res = aic_br_client_tx(rwnx_vif, &skb);
-            if (res == -1) {
-                goto free;
-            }
-        }
-    }
-#endif /* CONFIG_BR_SUPPORT */
 
 	/* Retrieve the pointer to the Ethernet data */
 	// eth = (struct ethhdr *)skb->data;
@@ -1462,10 +899,6 @@ netdev_tx_t rwnx_start_xmit(struct sk_buff *skb, struct net_device *dev)
     sw_txhdr->headroom  = headroom;
     sw_txhdr->map_len   = skb->len - offsetof(struct rwnx_txhdr, hw_hdr);
 
-#ifdef CONFIG_RWNX_AMSDUS_TX
-    sw_txhdr->amsdu.len = 0;
-    sw_txhdr->amsdu.nb = 0;
-#endif
     sw_txhdr->raw_frame = 0;
     sw_txhdr->fixed_rate = 0;
     sw_txhdr->cookie = 0;
@@ -1499,11 +932,7 @@ netdev_tx_t rwnx_start_xmit(struct sk_buff *skb, struct net_device *dev)
         }
     }
 
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-    desc->host.packet_len[0] = frame_len;
-#else
     desc->host.packet_len = frame_len;
-#endif
 
     txhdr->hw_hdr.cfm.status.value = 0;
 
@@ -1683,10 +1112,6 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
     sw_txhdr->skb = skb;
     sw_txhdr->headroom = headroom;
     sw_txhdr->map_len = skb->len - offsetof(struct rwnx_txhdr, hw_hdr);
-#ifdef CONFIG_RWNX_AMSDUS_TX
-    sw_txhdr->amsdu.len = 0;
-    sw_txhdr->amsdu.nb = 0;
-#endif
     sw_txhdr->raw_frame = 0;
     sw_txhdr->fixed_rate = 0;
     sw_txhdr->cookie = cookie_val;
@@ -1703,11 +1128,7 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
     if (robust)
         desc->host.flags |= TXU_CNTRL_MGMT_ROBUST;
 
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-    desc->host.packet_len[0] = frame_len;
-#else
     desc->host.packet_len = frame_len;
-#endif
 
     if (no_cck) {
         desc->host.flags |= TXU_CNTRL_MGMT_NO_CCK;
@@ -1734,450 +1155,7 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
     return 0;
 }
 
-#ifdef CONFIG_BAND_STEERING
-void rwnx_probersp_work(struct work_struct *work)
-{
-	struct ap_probe_rsp *rsp = container_of(work, struct ap_probe_rsp, rsp_work);
-	struct rwnx_vif *rwnx_vif = container_of(rsp, struct rwnx_vif, pb_pool[0]);
-	struct rwnx_hw *rwnx_hw = rwnx_vif->rwnx_hw;
-	struct sk_buff *skb = NULL;
-	struct rwnx_bcn *bcn = &rwnx_vif->ap.bcn;
-	u8_l *buf;
-	struct ieee80211_mgmt *mgmt;
-	bool robust;
-	u16_l headroom, frame_len;
-	struct rwnx_sta *sta = NULL;
-	struct rwnx_txq *txq;
-	struct rwnx_txhdr *txhdr;
-	struct rwnx_sw_txhdr *sw_txhdr;
-	struct txdesc_api *desc;
-	headroom = sizeof(struct rwnx_txhdr);
-	frame_len = bcn->len;
 
-	if (aicwf_band_steering_block_chk(rwnx_vif, rsp->da)) {
-		AICWFDBG(LOGSTEER, "usb %s, %d, probe_rsp refuse temp  %pM\n", __func__, rwnx_vif->ap.freq, rsp->da);
-		goto free_use;
-	}
-	if (frame_len == 0 || !bcn->head || bcn->head_len == 0 || bcn->head_len > frame_len) {
-		AICWFDBG(LOGSTEER, "%s bcn head NULL\n", __func__);
-		goto free_use;
-	}
-
-	skb = dev_alloc_skb(frame_len + headroom);
-	if (!skb) {
-		AICWFDBG(LOGERROR, "%s alloc skb fail\n", __func__);
-		goto free_use;
-	}
-
-	skb_reserve(skb, headroom);
-	buf = skb_put(skb, frame_len);
-
-	memcpy(buf, bcn->head, bcn->head_len);
-	buf += bcn->head_len;
-	*buf++ = WLAN_EID_TIM;
-	*buf++ = 4;
-	*buf++ = 0;
-	*buf++ = bcn->dtim;
-	*buf++ = 0;
-	*buf++ = 0;
-	if (bcn->tail) {
-		memcpy(buf, bcn->tail, bcn->tail_len);
-		buf += bcn->tail_len;
-	}
-	if (bcn->ies)
-		memcpy(buf, bcn->ies, bcn->ies_len);
-
-	mgmt = (struct ieee80211_mgmt *)skb->data;
-	mgmt->frame_control = cpu_to_le16(IEEE80211_FTYPE_MGMT | IEEE80211_STYPE_PROBE_RESP);
-	memcpy (mgmt->da, rsp->da, ETH_ALEN);
-	rsp->in_use = false;
-
-	robust = ieee80211_is_robust_mgmt_frame(skb);
-
-	sta = rwnx_retrieve_sta(rwnx_hw, rwnx_vif, mgmt->da, mgmt->frame_control, true);
-	if (sta) {
-		txq = rwnx_txq_sta_get(sta, 8, rwnx_hw);
-	} else {
-		txq = rwnx_txq_vif_get(rwnx_vif, NX_UNK_TXQ_TYPE);
-	}
-	if (txq->idx == TXQ_INACTIVE) {
-		AICWFDBG(LOGERROR, "%s TXQ inactive\n", __func__);
-		goto fail;
-	}
-
-	skb_push(skb, headroom);
-	txhdr = (struct rwnx_txhdr *)skb->data;
-	txhdr->hw_hdr.cfm.status.value = 0;
-	sw_txhdr = kmem_cache_alloc(rwnx_hw->sw_txhdr_cache, GFP_ATOMIC);
-	if (unlikely(sw_txhdr == NULL)) {
-		AICWFDBG(LOGERROR, "%s cache fail\n", __func__);
-		goto fail;
-	}
-	txhdr->sw_hdr = sw_txhdr;
-	sw_txhdr->txq = txq;
-	sw_txhdr->frame_len = frame_len;
-	sw_txhdr->rwnx_sta = sta;
-	sw_txhdr->rwnx_vif = rwnx_vif;
-	sw_txhdr->skb = skb;
-	sw_txhdr->headroom = headroom;
-	sw_txhdr->map_len = skb->len - offsetof(struct rwnx_txhdr, hw_hdr);
-#ifdef CONFIG_RWNX_AMSDUS_TX
-	sw_txhdr->amsdu.len = 0;
-	sw_txhdr->amsdu.nb = 0;
-#endif
-	sw_txhdr->raw_frame = 0;
-	sw_txhdr->fixed_rate = 0;
-	sw_txhdr->cookie = 0;
-
-	desc = &sw_txhdr->desc;
-	desc->host.ethertype = 0;
-	desc->host.staid = (sta) ? sta->sta_idx : 0xFF;
-	desc->host.vif_idx = rwnx_vif->vif_index;
-	desc->host.tid = 0xFF;
-	desc->host.flags = TXU_CNTRL_MGMT;
-	if (robust)
-		desc->host.flags |= TXU_CNTRL_MGMT_ROBUST;
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-	desc->host.packet_len[0] = frame_len;
-#else
-	desc->host.packet_len = frame_len;
-#endif
-	desc->host.status_desc_addr = sw_txhdr->dma_addr;
-
-	spin_lock_bh(&rwnx_hw->tx_lock);
-	AICWFDBG(LOGSTEER, "usb p_rsp: %pM", mgmt->da);
-	// AICWFDBG(LOGDEBUG, "usb %s sta:%p skb:%p desc->host.staid:%d \r\n", __func__, sta, skb, desc->host.staid);
-	if (rwnx_txq_queue_skb(skb, txq, rwnx_hw, false))
-		rwnx_hwq_process(rwnx_hw, txq->hwq);
-	spin_unlock_bh(&rwnx_hw->tx_lock);
-
-	return;
-
-fail:
-	if (sw_txhdr)
-		kmem_cache_free(rwnx_hw->sw_txhdr_cache, sw_txhdr);
-	dev_kfree_skb(skb);
-free_use:
-	if (rsp->in_use)
-		rsp->in_use = false;
-}
-#endif
-
-#ifdef CONFIG_RWNX_MON_XMIT
-/**
- * netdev_tx_t (*ndo_start_xmit)(struct sk_buff *skb,
- *                               struct net_device *dev);
- *	Called when a packet needs to be transmitted.
- *	Must return NETDEV_TX_OK , NETDEV_TX_BUSY.
- *        (can also return NETDEV_TX_LOCKED if NETIF_F_LLTX)
- *
- *  - Initialize the desciptor for this pkt (stored in skb before data)
- *  - Push the pkt in the corresponding Txq
- *  - If possible (i.e. credit available and not in PS) the pkt is pushed
- *    to fw
- */
-
-netdev_tx_t rwnx_start_monitor_if_xmit(struct sk_buff *skb, struct net_device *dev)
-{
-    int rtap_len, ret, idx, tmp_len;
-    struct ieee80211_radiotap_header *rtap_hdr; // net/ieee80211_radiotap.h
-    struct ieee80211_radiotap_iterator iterator; // net/cfg80211.h
-    u8_l *rtap_buf = (u8_l *)skb->data;
-    u8_l rate;
-
-    struct rwnx_vif *vif = netdev_priv(dev);
-    struct rwnx_hw *rwnx_hw = vif->rwnx_hw;
-    struct rwnx_txhdr *txhdr;
-    struct rwnx_sw_txhdr *sw_txhdr;
-    struct txdesc_api *desc;
-    struct rwnx_sta *sta;
-    struct rwnx_txq *txq;
-    u16_l frame_len, headroom, frame_oft;
-    u8_l tid, rate_fmt = FORMATMOD_NON_HT, rate_idx = 0, txsig_bw = PHY_CHNL_BW_20;
-    u8_l *pframe, *data;
-    bool robust;
-    struct sk_buff *skb_mgmt;
-    bool offchan = false;
-    int nx_off_chan_txq_idx = NX_OFF_CHAN_TXQ_IDX;
-
-    rtap_hdr = (struct ieee80211_radiotap_header*)(rtap_buf);
-    rtap_len = ieee80211_get_radiotap_len(rtap_buf);//max_length
-    frame_len = skb->len;
-
-    AICWFDBG(LOGINFO, "rwnx_start_monitor_if_xmit, skb_len=%d, rtap_len=%d\n", skb->len, rtap_len);
-//rwnx_data_dump((char*)__func__, skb->data, skb->len);
-    if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
-        ((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8800DC ||
-        g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8800DW) && chip_id < 3)){
-            nx_off_chan_txq_idx = NX_OFF_CHAN_TXQ_IDX_FOR_OLD_IC;
-    }
-
-
-    if (unlikely(rtap_hdr->it_version)){
-        AICWFDBG(LOGERROR, "%s itv \r\n", __func__);
-        goto free_tag;
-        }
-
-    if (unlikely(skb->len < rtap_len)){
-        AICWFDBG(LOGERROR, "%s skb->len < rtap_len \r\n", __func__);
-        goto free_tag;
-        }
-
-    if (unlikely(rtap_len < sizeof(struct ieee80211_radiotap_header))){
-        AICWFDBG(LOGERROR, "%s rtap_len < sizeof(struct ieee80211_radiotap_header) \r\n", __func__);
-        goto free_tag;
-        }
-
-    frame_len -= rtap_len;
-    pframe = rtap_buf + rtap_len;
-
-    // Parse radiotap for injection items and overwrite attribs as needed
-    ret = ieee80211_radiotap_iterator_init(&iterator, rtap_hdr, rtap_len, NULL);
-    while (!ret) {
-        ret = ieee80211_radiotap_iterator_next(&iterator);
-        if (ret) {
-            continue;
-        }
-        AICWFDBG(LOGDEBUG, "%s iterator.this_arg_index:%d iterator.this_arg:%x\r\n", __func__, 
-            iterator.this_arg_index, *iterator.this_arg);
-        switch (iterator.this_arg_index) {
-            case IEEE80211_RADIOTAP_RATE:
-                // This is basic 802.11b/g rate; use MCS/VHT for higher rates
-                rate = *iterator.this_arg;
-                AICWFDBG(LOGDEBUG, "rate=0x%x\n", rate);
-                for (idx = 0; idx < HW_RATE_MAX; idx++) {
-                    if ((rate * 5) == tx_legrates_lut_rate[idx]) {
-                        AICWFDBG(LOGDEBUG, "%s datarate:%d \r\n", __func__, tx_legrates_lut_rate[idx]);
-                        break;
-                    }
-                }
-                
-                if (idx < HW_RATE_MAX) {
-                    rate_idx = idx;
-                    AICWFDBG(LOGDEBUG, "rate_idx = %d \r\n", rate_idx);
-                } else {
-                    AICWFDBG(LOGERROR, "invalid radiotap rate: %d\n", rate);
-                }
-                break;
-
-            case IEEE80211_RADIOTAP_TX_FLAGS: {
-                u16_l txflags = get_unaligned_le16(iterator.this_arg);
-                AICWFDBG(LOGDEBUG, "txflags=0x%x\n", txflags);
-                if ((txflags & IEEE80211_RADIOTAP_F_TX_NOACK) == 0) {
-                    AICWFDBG(LOGDEBUG, "  TX_NOACK\n");
-                }
-                if (txflags & 0x0010) { // Use preconfigured seq num
-                    // NOTE: this is currently ignored due to qos_en=_FALSE and HW seq num override
-                    AICWFDBG(LOGDEBUG, "  GetSequence\n");
-                }
-            }
-            break;
-
-            case IEEE80211_RADIOTAP_MCS: {
-                u8_l mcs_have = iterator.this_arg[0];
-                AICWFDBG(LOGDEBUG, "mcs_have=0x%x\n", mcs_have);
-                rate_fmt = FORMATMOD_HT_MF;
-                if (mcs_have & IEEE80211_RADIOTAP_MCS_HAVE_BW) {
-                    u8_l bw = (iterator.this_arg[1] & IEEE80211_RADIOTAP_MCS_BW_MASK);
-                    u8_l ch_offset = 0;
-                    if (bw == IEEE80211_RADIOTAP_MCS_BW_40) {
-                        txsig_bw = PHY_CHNL_BW_40;
-                    } else if (bw == IEEE80211_RADIOTAP_MCS_BW_20L) {
-                        bw = IEEE80211_RADIOTAP_MCS_BW_20;
-                        ch_offset = 1; // CHNL_OFFSET_LOWER;
-                    } else if (bw == IEEE80211_RADIOTAP_MCS_BW_20U) {
-                        bw = IEEE80211_RADIOTAP_MCS_BW_20;
-                        ch_offset = 2; // CHNL_OFFSET_UPPER;
-                    }
-                    AICWFDBG(LOGDEBUG, "  bw=%d, ch_offset=%d\n", bw, ch_offset);
-                }
-                if (mcs_have & IEEE80211_RADIOTAP_MCS_HAVE_MCS) {
-                    u8_l fixed_rate = iterator.this_arg[2] & 0x7f;
-                    if (fixed_rate > 31) {
-                        fixed_rate = 0;
-                    }
-                    rate_idx = fixed_rate;
-                    AICWFDBG(LOGDEBUG, "  fixed_rate=0x%x\n", fixed_rate);
-                }
-                if ((mcs_have & IEEE80211_RADIOTAP_MCS_HAVE_GI) && (iterator.this_arg[1] & IEEE80211_RADIOTAP_MCS_SGI)) {
-                    AICWFDBG(LOGDEBUG, "  sgi\n");
-                }
-                if ((mcs_have & IEEE80211_RADIOTAP_MCS_HAVE_FEC) && (iterator.this_arg[1] & IEEE80211_RADIOTAP_MCS_FEC_LDPC)) {
-                    AICWFDBG(LOGDEBUG, "  ldpc\n");
-                }
-                if (mcs_have & IEEE80211_RADIOTAP_MCS_HAVE_STBC) {
-                    u8 stbc = (iterator.this_arg[1] & IEEE80211_RADIOTAP_MCS_STBC_MASK) >> IEEE80211_RADIOTAP_MCS_STBC_SHIFT;
-                    AICWFDBG(LOGDEBUG, "  stbc=0x%x\n", stbc);
-                }
-            }
-            break;
-
-            case IEEE80211_RADIOTAP_VHT: {
-                unsigned int mcs, nss;
-                u8 known = iterator.this_arg[0];
-                u8 flags = iterator.this_arg[2];
-                rate_fmt = FORMATMOD_VHT;
-                AICWFDBG(LOGDEBUG, "known=0x%x, flags=0x%x\n", known, flags);
-                // NOTE: this code currently only supports 1SS for radiotap defined rates
-                if ((known & IEEE80211_RADIOTAP_VHT_KNOWN_STBC) && (flags & IEEE80211_RADIOTAP_VHT_FLAG_STBC)) {
-                    AICWFDBG(LOGDEBUG, "  stbc\n");
-                }
-                if ((known & IEEE80211_RADIOTAP_VHT_KNOWN_GI) && (flags & IEEE80211_RADIOTAP_VHT_FLAG_SGI)) {
-                    AICWFDBG(LOGDEBUG, "  sgi\n");
-                }
-                if (known & IEEE80211_RADIOTAP_VHT_KNOWN_BANDWIDTH) {
-                    u8_l bw = iterator.this_arg[3] & 0x1F;
-                    AICWFDBG(LOGDEBUG, "  bw=0x%x\n",bw);
-                    // NOTE: there are various L and U, but we just use straight 20/40/80
-                    // since it's not clear how to set CHNL_OFFSET_LOWER/_UPPER with different
-                    // sideband sizes/configurations.  TODO.
-                    // Also, any 160 is treated as 80 due to lack of WIDTH_160.
-                    txsig_bw = PHY_CHNL_BW_40;
-                    if (bw == 0) {
-                        txsig_bw = PHY_CHNL_BW_20;
-                        AICWFDBG(LOGDEBUG, "  20M\n");
-                    } else if (bw >=1 && bw <= 3) {
-                        AICWFDBG(LOGDEBUG, "  40M\n");
-                    } else if (bw >=4 && bw <= 10) {
-                        AICWFDBG(LOGDEBUG, "  80M\n");
-                    } else if (bw >= 11 && bw <= 25) {
-                        AICWFDBG(LOGDEBUG, "  160M\n");
-                    }
-                }
-                // User 0
-                nss = iterator.this_arg[4] & 0x0F; // Number of spatial streams
-                AICWFDBG(LOGINFO, "  nss=0x%x\n", nss);
-                if (nss > 0) {
-                    if (nss > 4) nss = 4;
-                    mcs = (iterator.this_arg[4]>>4) & 0x0F; // MCS rate index
-                    if (mcs > 8) mcs = 9;
-                    rate_idx = mcs;
-                    AICWFDBG(LOGDEBUG, "    mcs=0x%x\n", mcs);
-                    if (iterator.this_arg[8] & IEEE80211_RADIOTAP_CODING_LDPC_USER0) {
-                        AICWFDBG(LOGDEBUG, "    ldpc\n");
-                    }
-                }
-            }
-            break;
-
-            case IEEE80211_RADIOTAP_HE: {
-                u16 data1 = ((u16)iterator.this_arg[1] << 8) | iterator.this_arg[0];
-                u16 data2 = ((u16)iterator.this_arg[3] << 8) | iterator.this_arg[2];
-                u16 data3 = ((u16)iterator.this_arg[5] << 8) | iterator.this_arg[4];
-                u16 data5 = ((u16)iterator.this_arg[9] << 8) | iterator.this_arg[8];
-                u8 fmt_he = data1 & IEEE80211_RADIOTAP_HE_DATA1_FORMAT_MASK;
-                if (fmt_he == IEEE80211_RADIOTAP_HE_DATA1_FORMAT_MU) {
-                    rate_fmt = FORMATMOD_HE_MU;
-                } else if (fmt_he == IEEE80211_RADIOTAP_HE_DATA1_FORMAT_EXT_SU) {
-                    rate_fmt = FORMATMOD_HE_ER;
-                } else {
-                    rate_fmt = FORMATMOD_HE_SU;
-                }
-                if (data1 & IEEE80211_RADIOTAP_HE_DATA1_DATA_MCS_KNOWN) {
-                    u8 mcs = (data3 & IEEE80211_RADIOTAP_HE_DATA3_DATA_MCS) >> 8;
-                    if (mcs > 11) mcs = 11;
-                    rate_idx = mcs;
-                }
-                if (data1 & IEEE80211_RADIOTAP_HE_DATA1_BW_RU_ALLOC_KNOWN) {
-                    u8 bw = data5 & IEEE80211_RADIOTAP_HE_DATA5_DATA_BW_RU_ALLOC;
-                    txsig_bw = (bw == IEEE80211_RADIOTAP_HE_DATA5_DATA_BW_RU_ALLOC_20MHZ) ? PHY_CHNL_BW_20 : PHY_CHNL_BW_40;
-                }
-                if (data2 & IEEE80211_RADIOTAP_HE_DATA2_GI_KNOWN) {
-                    u8 gi = (data5 & IEEE80211_RADIOTAP_HE_DATA5_GI) >> 4;
-                    AICWFDBG(LOGDEBUG, "  gi: %d\n", gi);
-                }
-            }
-            break;
-
-            default:
-                AICWFDBG(LOGERROR, "unparsed arg: 0x%x\n",iterator.this_arg_index);
-                break;
-        }
-    }
-
-
-    /* Get the STA id and TID information */
-    sta = rwnx_get_tx_priv(vif, skb, &tid);
-    //if (!sta) {
-    //    printk("sta=null, tid=0x%x\n", tid);
-    //}
-    /* Set TID and Queues indexes */
-    if (sta) {
-        txq = rwnx_txq_sta_get(sta, 8, rwnx_hw);
-    } else {
-        if (offchan)
-            txq = &rwnx_hw->txq[nx_off_chan_txq_idx];
-        else
-            txq = rwnx_txq_vif_get(vif, NX_UNK_TXQ_TYPE);
-    }
-    if (txq->idx == TXQ_INACTIVE) {
-        AICWFDBG(LOGERROR, "TXQ_INACTIVE\n");
-        goto free_tag;
-    }
-    // prepare to xmit
-    headroom = sizeof(struct rwnx_txhdr);
-    skb_mgmt = dev_alloc_skb(headroom + frame_len);
-    if (!skb_mgmt) {
-        AICWFDBG(LOGERROR, "skb_mgmt alloc fail\n");
-        goto free_tag;
-    }
-    skb_reserve(skb_mgmt, headroom);
-    data = skb_put(skb_mgmt, frame_len);
-    /* Copy the provided data */
-    memcpy(data, pframe, frame_len);
-    robust = ieee80211_is_robust_mgmt_frame(
-		skb_mgmt
-		);
-    skb_push(skb_mgmt, headroom);
-    /* Fill the TX Header */
-    txhdr = (struct rwnx_txhdr *)skb_mgmt->data;
-    txhdr->hw_hdr.cfm.status.value = 0;
-    /* Fill the SW TX Header */
-    sw_txhdr = kmem_cache_alloc(rwnx_hw->sw_txhdr_cache, GFP_ATOMIC);
-    if (unlikely(sw_txhdr == NULL)) {
-        dev_kfree_skb(skb_mgmt);
-        AICWFDBG(LOGERROR, "sw_txhdr alloc fail\n");
-        goto free_tag;
-    }
-    txhdr->sw_hdr = sw_txhdr;
-    sw_txhdr->txq = txq;
-    sw_txhdr->frame_len = frame_len;
-    sw_txhdr->rwnx_sta = sta;
-    sw_txhdr->rwnx_vif = vif;
-    sw_txhdr->skb = skb_mgmt;
-    sw_txhdr->headroom = headroom;
-    sw_txhdr->map_len = skb_mgmt->len - offsetof(struct rwnx_txhdr, hw_hdr);
-    sw_txhdr->raw_frame = 1;
-    sw_txhdr->fixed_rate = 1;
-    sw_txhdr->cookie = 0;
-    sw_txhdr->rate_config = ((rate_fmt << FORMAT_MOD_TX_RCX_OFT) & FORMAT_MOD_TX_RCX_MASK) |
-                            ((txsig_bw << BW_TX_RCX_OFT) & BW_TX_RCX_MASK) |
-                            ((rate_idx << MCS_INDEX_TX_RCX_OFT) & MCS_INDEX_TX_RCX_MASK); // from radiotap
-    /* Fill the Descriptor to be provided to the MAC SW */
-    desc = &sw_txhdr->desc;
-    desc->host.staid = (sta) ? sta->sta_idx : 0xFF;
-    desc->host.vif_idx = vif->vif_index;
-    desc->host.tid = 0xFF;
-    desc->host.flags = TXU_CNTRL_MGMT;
-    if (robust) {
-        desc->host.flags |= TXU_CNTRL_MGMT_ROBUST;
-    }
-    frame_oft = sizeof(struct rwnx_txhdr) - offsetof(struct rwnx_txhdr, hw_hdr);
-	desc->host.packet_len = frame_len;
-
-    desc->host.status_desc_addr = sw_txhdr->dma_addr;
-
-    spin_lock_bh(&rwnx_hw->tx_lock);
-    AICWFDBG(LOGTRACE, "%s send data\r\n", __func__);
-    if (rwnx_txq_queue_skb(skb_mgmt, txq, rwnx_hw, false))
-        rwnx_hwq_process(rwnx_hw, txq->hwq);
-    spin_unlock_bh(&rwnx_hw->tx_lock);
-
-free_tag:
-    dev_kfree_skb_any(skb);
-    return NETDEV_TX_OK;
-}
-#endif
 
 /**
  * rwnx_txdatacfm - FW callback for TX confirmation
@@ -2210,7 +1188,6 @@ int rwnx_txdatacfm(void *pthis, void *host_id)
 	rwnx_txst.tx_done = 1;
     }
 
-#ifdef AICWF_USB_SUPPORT
     if (rwnx_hw->usbdev->state == USB_DOWN_ST) {
         headroom = sw_txhdr->headroom;
         kmem_cache_free(rwnx_hw->sw_txhdr_cache, sw_txhdr);
@@ -2218,16 +1195,6 @@ int rwnx_txdatacfm(void *pthis, void *host_id)
         consume_skb(skb);
         return 0;
     }
-#endif
-#ifdef AICWF_SDIO_SUPPORT
-    if(rwnx_hw->sdiodev->bus_if->state == BUS_DOWN_ST) {
-        headroom = sw_txhdr->headroom;
-        kmem_cache_free(rwnx_hw->sw_txhdr_cache, sw_txhdr);
-        skb_pull(skb, headroom);
-        consume_skb(skb);
-        return 0;
-    }
-#endif
 
     txq = sw_txhdr->txq;
     /* don't use txq->hwq as it may have changed between push and confirm */
@@ -2239,11 +1206,6 @@ int rwnx_txdatacfm(void *pthis, void *host_id)
         trace_printk("done=%d retry_required=%d sw_retry_required=%d acknowledged=%d\n",
                      rwnx_txst.tx_done, rwnx_txst.retry_required,
                      rwnx_txst.sw_retry_required, rwnx_txst.acknowledged);
-#ifdef CREATE_TRACE_POINTS
-        trace_mgmt_cfm(sw_txhdr->rwnx_vif->vif_index,
-                       (sw_txhdr->rwnx_sta) ? sw_txhdr->rwnx_sta->sta_idx : 0xFF,
-                       rwnx_txst.acknowledged);
-#endif
         /* Confirm transmission to CFG80211 */
 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
         /* Only report frames that cfg80211 asked us to transmit; the cookie
@@ -2275,9 +1237,6 @@ int rwnx_txdatacfm(void *pthis, void *host_id)
         rwnx_tx_retry(rwnx_hw, skb, txhdr, sw_retry);
         return 0;
     }
-#ifdef CREATE_TRACE_POINTS
-    trace_skb_confirm(skb, txq, hwq, &txhdr->hw_hdr.cfm);
-#endif
     /* STA may have disconnect (and txq stopped) when buffers were stored
        in fw. In this case do nothing when they're returned */
     if (txq->idx != TXQ_INACTIVE) {
@@ -2292,24 +1251,12 @@ int rwnx_txdatacfm(void *pthis, void *host_id)
         txhdr->hw_hdr.cfm.ampdu_size < IEEE80211_MAX_AMPDU_BUF)
         rwnx_hw->stats.ampdus_tx[txhdr->hw_hdr.cfm.ampdu_size - 1]++;
 
-#ifdef CONFIG_RWNX_AMSDUS_TX
-    txq->amsdu_len = txhdr->hw_hdr.cfm.amsdu_size;
-#endif
 
     /* Update statistics */
     sw_txhdr->rwnx_vif->net_stats.tx_packets++;
     sw_txhdr->rwnx_vif->net_stats.tx_bytes += sw_txhdr->frame_len;
 
     /* Release SKBs */
-#ifdef CONFIG_RWNX_AMSDUS_TX
-    if (sw_txhdr->desc.host.flags & TXU_CNTRL_AMSDU) {
-        struct rwnx_amsdu_txhdr *amsdu_txhdr;
-        list_for_each_entry(amsdu_txhdr, &sw_txhdr->amsdu.hdrs, list) {
-            rwnx_amsdu_del_subframe_header(amsdu_txhdr);
-            consume_skb(amsdu_txhdr->skb);
-        }
-    }
-#endif /* CONFIG_RWNX_AMSDUS_TX */
 
     headroom = sw_txhdr->headroom;
     kmem_cache_free(rwnx_hw->sw_txhdr_cache, sw_txhdr);
@@ -2342,9 +1289,6 @@ void rwnx_txq_credit_update(struct rwnx_hw *rwnx_hw, int sta_idx, u8 tid,
 
     if (txq->idx != TXQ_INACTIVE) {
         //txq->credits += update;
-#ifdef CREATE_TRACE_POINTS
-        trace_credit_update(txq, update);
-#endif
         if (txq->credits <= 0)
             rwnx_txq_stop(txq, RWNX_TXQ_STOP_FULL);
         else

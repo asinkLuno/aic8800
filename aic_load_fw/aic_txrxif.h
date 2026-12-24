@@ -35,20 +35,10 @@
 #define txrx_err(fmt, ...)          pr_err("txrx_err:<%s,%d>: " fmt, __func__, __LINE__, ##__VA_ARGS__)
 #define sdio_err(fmt, ...)          pr_err("sdio_err:<%s,%d>: " fmt, __func__, __LINE__, ##__VA_ARGS__)
 #define usb_err(fmt, ...)           pr_err("usb_err:<%s,%d>: " fmt, __func__, __LINE__, ##__VA_ARGS__)
-#if DBG_LEVEL >= DEBUG_DEBUG_LEVEL
 #define sdio_dbg(fmt, ...)          printk("aicbt: " fmt, ##__VA_ARGS__)
 #define usb_dbg(fmt, ...)           printk("aicbt: " fmt, ##__VA_ARGS__)
-#else
-#define sdio_dbg(fmt, ...)
-#define usb_dbg(fmt, ...)
-#endif
-#if DBG_LEVEL >= DEBUG_INFO_LEVEL
-#define sdio_info(fmt, ...)         printk("aicbt: " fmt, ##__VA_ARGS__)
-#define usb_info(fmt, ...)          printk("aicbt: " fmt, ##__VA_ARGS__)
-#else
 #define sdio_info(fmt, ...)
 #define usb_info(fmt, ...)
-#endif
 
 enum aicwf_bus_state {
     BUS_DOWN_ST,
@@ -86,26 +76,7 @@ struct aicwf_bus {
 };
 
 struct aicwf_tx_priv {
-#ifdef AICWF_SDIO_SUPPORT
-    struct aic_sdio_dev *sdiodev;
-    int fw_avail_bufcnt;
-    //for cmd tx
-    u8 *cmd_buf;
-    uint cmd_len;
-    bool cmd_txstate;
-    bool cmd_tx_succ;
-    struct semaphore cmd_txsema;
-    wait_queue_head_t cmd_txdone_wait;
-    //for data tx
-    atomic_t tx_pktcnt;
-
-    struct frame_queue txq;
-    spinlock_t txqlock;
-    struct semaphore txctl_sema;
-#endif
-#ifdef AICWF_USB_SUPPORT
     struct aic_usb_dev *usbdev;
-#endif
     struct sk_buff *aggr_buf;
     atomic_t aggr_count;
     u8 *head;

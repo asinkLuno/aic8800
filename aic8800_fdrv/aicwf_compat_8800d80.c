@@ -38,9 +38,7 @@ int	rwnx_plat_userconfig_load_8800d80(struct rwnx_hw *rwnx_hw){
     u32 *dst=NULL;
     char *filename = FW_USERCONFIG_NAME_8800D80;
 
-#ifndef ANDROID_PLATFORM
             strlcat(aic_fw_path, "/aic8800D80", sizeof(aic_fw_path));
-#endif
 
     AICWFDBG(LOGINFO, "userconfig file path:%s \r\n", filename);
 
@@ -64,33 +62,4 @@ int	rwnx_plat_userconfig_load_8800d80(struct rwnx_hw *rwnx_hw){
 
 }
 
-#ifdef CONFIG_POWER_LIMIT
-extern char country_code[];
-int rwnx_plat_powerlimit_load_8800d80(struct rwnx_hw *rwnx_hw)
-{
-    int size;
-    u32 *dst=NULL;
-    char *filename = FW_POWERLIMIT_NAME_8800D80;
-
-    AICWFDBG(LOGINFO, "powerlimit file path:%s \r\n", filename);
-
-    /* load file */
-    size = rwnx_request_firmware_common(rwnx_hw, &dst, filename);
-    if (size <= 0) {
-        AICWFDBG(LOGERROR, "wrong size of cfg file\n");
-        dst = NULL;
-        return 0;
-    }
-
-    AICWFDBG(LOGINFO, "### Load file done: %s, size=%d\n", filename, size);
-
-    /* parsing the file */
-    rwnx_plat_powerlimit_parsing((char *)dst, size, country_code);
-
-    rwnx_release_firmware_common(&dst);
-
-    AICWFDBG(LOGINFO, "powerlimit download complete\n\n");
-    return 0;
-}
-#endif
 

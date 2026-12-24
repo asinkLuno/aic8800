@@ -1158,9 +1158,6 @@ static bool dfs_pattern_detector_add_pulse(struct rwnx_radar *radar, struct dfs_
 
         if (ps != NULL) {
             print_radar_detect_info(pde, ps);
-#ifdef CREATE_TRACE_POINTS
-            trace_radar_detected(chain, dpd->region, pde->freq, i, ps->pri);
-#endif
             // reset everything instead of just the channel detector
             dfs_pattern_detector_reset(dpd);
             return true;
@@ -1288,12 +1285,10 @@ static u16 rwnx_radar_get_center_freq(struct rwnx_hw *rwnx_hw, u8 chain)
         return rwnx_hw->phy.sec_chan.center_freq1;
 
     if (chain == RWNX_RADAR_RIU) {
-#ifdef CONFIG_RWNX_FULLMAC
         if (!rwnx_chanctx_valid(rwnx_hw, rwnx_hw->cur_chanctx)) {
             WARN(1, "Radar pulse without channel information");
         } else
             return rwnx_hw->chanctx_table[rwnx_hw->cur_chanctx].chan_def.center_freq1;
-#endif /* CONFIG_RWNX_FULLMAC */
     }
 
     return 0;
@@ -1301,7 +1296,6 @@ static u16 rwnx_radar_get_center_freq(struct rwnx_hw *rwnx_hw, u8 chain)
 
 static void rwnx_radar_detected(struct rwnx_hw *rwnx_hw)
 {
-#ifdef CONFIG_RWNX_FULLMAC
     struct cfg80211_chan_def chan_def;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
@@ -1321,7 +1315,6 @@ static void rwnx_radar_detected(struct rwnx_hw *rwnx_hw)
     rwnx_radar_cancel_cac(&rwnx_hw->radar);
     cfg80211_radar_event(rwnx_hw->wiphy, &chan_def, GFP_KERNEL);
 
-#endif /* CONFIG_RWNX_FULLMAC */
 }
 
 static void rwnx_radar_process_pulse(struct work_struct *ws)
@@ -1333,9 +1326,7 @@ static void rwnx_radar_process_pulse(struct work_struct *ws)
     u32 pulses[RWNX_RADAR_LAST][RWNX_RADAR_PULSE_MAX];
     u16 pulses_count[RWNX_RADAR_LAST];
     u32 now = jiffies; /* would be better to store jiffies value in IT handler */
-    #ifdef RWNX_RADAR_DUMP_EN
     struct rwnx_radar_dump *rm = radar->rmem;
-    #endif
 
     /* recopy pulses locally to avoid too long spin_lock */
     spin_lock_bh(&radar->lock);
@@ -1381,10 +1372,6 @@ static void rwnx_radar_process_pulse(struct work_struct *ws)
 
         for (i = 0; i < pulses_count[chain] ; i++) {
             struct radar_pulse *p = (struct radar_pulse *)&pulses[chain][i];
-#ifdef CREATE_TRACE_POINTS
-            trace_radar_pulse(chain, p);
-#endif
-    #ifdef RWNX_RADAR_DUMP_EN
         if(chain == RWNX_RADAR_RIU) {
             u16 pri;
             struct dfs_pattern_detector *dpd = NULL;
@@ -1430,7 +1417,6 @@ static void rwnx_radar_process_pulse(struct work_struct *ws)
 				}
 			}
         }
-    #endif
         if((radar->status != RWNX_RADAR_CAC_BUSY) && (radar->status != RWNX_RADAR_INSERVICE_BUSY)) {
             break;
         }
@@ -1441,7 +1427,6 @@ static void rwnx_radar_process_pulse(struct work_struct *ws)
 
                 u16 idx = radar->detected[chain].index;
 
-                #ifdef RWNX_RADAR_DUMP_EN
                 if (chain == RWNX_RADAR_RIU) {
                     int k;
                     AICWFDBG(LOGINFO, "\t received pulses %d %d\n", rm->cnt, rm->idx-1);
@@ -1450,7 +1435,6 @@ static void rwnx_radar_process_pulse(struct work_struct *ws)
                         rm->idx = (rm->idx + 1) % RWNX_RADARR_DUMP_NB;
                     }
                 }
-                #endif
 
                 if (chain == RWNX_RADAR_RIU) {
                     /* operating chain, inform upper layer to change channel */
@@ -1484,7 +1468,6 @@ static void rwnx_radar_process_pulse(struct work_struct *ws)
     }
 }
 
-#ifdef CONFIG_RWNX_FULLMAC
 static void rwnx_radar_cac_work(struct work_struct *ws)
 {
     struct delayed_work *dw = container_of(ws, struct delayed_work, work);
@@ -1506,35 +1489,28 @@ static void rwnx_radar_cac_work(struct work_struct *ws)
 
     radar->cac_vif = NULL;
 }
-#endif /* CONFIG_RWNX_FULLMAC */
 
 
 void rwnx_radar_reset_rmem(struct rwnx_radar *radar)
 {
-#ifdef RWNX_RADAR_DUMP_EN
     if (radar->rmem != NULL) {
         memset((void *)radar->rmem, 0, sizeof(*radar->rmem));
     }
-#endif
 }
 
 void rwnx_radar_init_rmem(struct rwnx_radar *radar)
 {
-#ifdef RWNX_RADAR_DUMP_EN
     if (radar->rmem == NULL) {
         radar->rmem = kmalloc(sizeof(*radar->rmem), GFP_ATOMIC);
     }
     rwnx_radar_reset_rmem(radar);
-#endif
 }
 
 void rwnx_radar_deinit_rmem(struct rwnx_radar *radar)
 {
-#ifdef RWNX_RADAR_DUMP_EN
     if (radar->rmem != NULL) {
         kfree(radar->rmem);
     }
-#endif
 }
 
 
@@ -1559,10 +1535,8 @@ bool rwnx_radar_detection_init(struct rwnx_radar *radar)
     }
 
     INIT_WORK(&radar->detection_work, rwnx_radar_process_pulse);
-#ifdef CONFIG_RWNX_FULLMAC
     INIT_DELAYED_WORK(&radar->cac_work, rwnx_radar_cac_work);
     radar->cac_vif = NULL;
-#endif /* CONFIG_RWNX_FULLMAC */
     return true;
 }
 
@@ -1585,9 +1559,6 @@ bool rwnx_radar_set_domain(struct rwnx_radar *radar,
     AICWFDBG(LOGINFO, "%s \n",__func__);
     if (radar->dpd[0] == NULL)
         return false;
-#ifdef CREATE_TRACE_POINTS
-    trace_radar_set_region(region);
-#endif
     return (dfs_pattern_detector_set_domain(radar->dpd[RWNX_RADAR_RIU],
                                             region, RWNX_RADAR_RIU) &&
             dfs_pattern_detector_set_domain(radar->dpd[RWNX_RADAR_FCU],
@@ -1598,9 +1569,6 @@ void rwnx_radar_detection_enable(struct rwnx_radar *radar, u8 enable, u8 chain)
 {
     //printk("%s enable:%u  chain:%u \n",__func__,enable,chain);
     if (chain < RWNX_RADAR_LAST ) {
-#ifdef CREATE_TRACE_POINTS
-        trace_radar_enable_detection(radar->dpd[chain]->region, enable, chain);
-#endif
         spin_lock_bh(&radar->lock);
         radar->dpd[chain]->enabled = enable;
         spin_unlock_bh(&radar->lock);
@@ -1612,7 +1580,6 @@ bool rwnx_radar_detection_is_enable(struct rwnx_radar *radar, u8 chain)
     return radar->dpd[chain]->enabled != RWNX_RADAR_DETECT_DISABLE;
 }
 
-#ifdef CONFIG_RWNX_FULLMAC
 void rwnx_radar_start_cac(struct rwnx_radar *radar, u32 cac_time_ms,
                           struct rwnx_vif *vif)
 {
@@ -1662,7 +1629,6 @@ void rwnx_radar_detection_enable_on_cur_channel(struct rwnx_hw *rwnx_hw)
                                     RWNX_RADAR_RIU);
     }
 }
-#endif /* CONFIG_RWNX_FULLMAC */
 
 /*****************************************************************************
  * Debug functions

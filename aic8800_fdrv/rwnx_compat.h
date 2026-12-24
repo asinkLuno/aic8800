@@ -40,9 +40,6 @@
 
 
 
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 1, 0)) && !(defined CONFIG_VENDOR_RWNX)
-#define ieee80211_chandef_to_operating_class(chan_def, op_class) 0
-#endif
 
 #define SURVEY_TIME(s) s->time
 #define SURVEY_TIME_BUSY(s) s->time_busy
@@ -75,8 +72,6 @@
 
 
 
-#ifndef CONFIG_VENDOR_RWNX_AMSDUS_TX
-#endif /* CONFIG_VENDOR_RWNX_AMSDUS_TX */
 
 
 
@@ -85,9 +80,6 @@
 #define rwnx_select_queue(dev, skb, sb_dev) \
     rwnx_select_queue(dev, skb, sb_dev)
 
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 16, 0)) && !(defined CONFIG_VENDOR_RWNX)
-#define sk_pacing_shift_update(sk, shift)
-#endif
 
 
 

@@ -6,11 +6,7 @@
 
 #define RWNX_MAC_FW_RF_BASE_NAME_8800DC   "lmacfw_rf_8800dc.bin"
 
-#ifdef CONFIG_FOR_IPCAM
-#define RWNX_MAC_PATCH_BASE_NAME_8800DC        "fmacfw_patch_8800dc_ipc"
-#else
 #define RWNX_MAC_PATCH_BASE_NAME_8800DC        "fmacfw_patch_8800dc"
-#endif
 #define RWNX_MAC_PATCH_NAME2_8800DC RWNX_MAC_PATCH_BASE_NAME_8800DC".bin"
 #define RWNX_MAC_PATCH_NAME2_8800DC_U02 RWNX_MAC_PATCH_BASE_NAME_8800DC"_u02.bin"
 #define RWNX_MAC_PATCH_NAME2_8800DC_H_U02 RWNX_MAC_PATCH_BASE_NAME_8800DC"_h_u02.bin"
@@ -19,21 +15,7 @@
 #define RWNX_MAC_CALIB_NAME_8800DC_U02          RWNX_MAC_CALIB_BASE_NAME_8800DC"_u02.bin"
 #define RWNX_MAC_CALIB_NAME_8800DC_H_U02        RWNX_MAC_CALIB_BASE_NAME_8800DC"_h_u02.bin"
 
-#ifdef CONFIG_LOAD_BT_PATCH_IN_FDRV
-#define FW_8800DC_U02_ADID_ADDR         0x1017d8
-#define FW_RAM_PATCH_BASE_ADDR          0x184000
-#define FW_ADID_BASE_NAME               "fw_adid_8800dc_u02.bin"
-#define FW_PATCH_TABLE_NAME_U02         "fw_patch_table_8800dc_u02.bin"
-#define FW_PATCH_BASE_NAME_U02          "fw_patch_8800dc_u02.bin"
-#define FW_PATCH_TABLE_NAME_U02H        "fw_patch_table_8800dc_u02h.bin"
-#define FW_PATCH_BASE_NAME_U02H         "fw_patch_8800dc_u02h.bin"
-#define AICBT_PT_TAG                    "AICBT_PT_TAG"
-#endif
-#ifdef CONFIG_FOR_IPCAM
-#define RWNX_MAC_PATCH_TABLE_NAME_8800DC "fmacfw_patch_tbl_8800dc_ipc"
-#else
 #define RWNX_MAC_PATCH_TABLE_NAME_8800DC "fmacfw_patch_tbl_8800dc"
-#endif
 #define RWNX_MAC_PATCH_TABLE_8800DC RWNX_MAC_PATCH_TABLE_NAME_8800DC ".bin"
 #define RWNX_MAC_PATCH_TABLE_8800DC_U02 RWNX_MAC_PATCH_TABLE_NAME_8800DC "_u02.bin"
 #define RWNX_MAC_PATCH_TABLE_8800DC_H_U02 RWNX_MAC_PATCH_TABLE_NAME_8800DC "_h_u02.bin"
@@ -46,102 +28,6 @@
 #define FW_POWERLIMIT_NAME_8800DC         "aic_powerlimit_8800dc.txt"
 #define FW_POWERLIMIT_NAME_8800DW         "aic_powerlimit_8800dw.txt"
 
-#ifdef CONFIG_LOAD_BT_PATCH_IN_FDRV
-enum aicbt_patch_table_type {
-    AICBT_PT_NULL = 0x00,
-    AICBT_PT_TRAP,
-    AICBT_PT_B4,
-    AICBT_PT_BTMODE,
-    AICBT_PT_PWRON,
-    AICBT_PT_AF,
-    AICBT_PT_VER,
-    AICBT_PT_MAX,
-};
-
-struct aicbt_patch_table {
-    char     *name;
-    uint32_t type;
-    uint32_t *data;
-    uint32_t len;
-    struct aicbt_patch_table *next;
-};
-
-struct aicbt_info_t {
-    uint32_t btmode;
-    uint32_t btport;
-    uint32_t uart_baud;
-    uint32_t uart_flowctrl;
-    uint32_t lpm_enable;
-    uint32_t txpwr_lvl;
-};
-
-struct aicbsp_info_t {
-    int hwinfo;
-    uint32_t cpmode;
-};
-
-enum aicbsp_cpmode_type {
-    AICBSP_CPMODE_WORK,
-    AICBSP_CPMODE_TEST,
-};
-
-/*  btmode
- * used for force bt mode,if not AICBSP_MODE_NULL
- * efuse valid and vendor_info will be invalid, even has beed set valid
-*/
-enum aicbt_btmode_type {
-    AICBT_BTMODE_BT_ONLY_SW = 0x0,    // bt only mode with switch
-    AICBT_BTMODE_BT_WIFI_COMBO,       // wifi/bt combo mode
-    AICBT_BTMODE_BT_ONLY,             // bt only mode without switch
-    AICBT_BTMODE_BT_ONLY_TEST,        // bt only test mode
-    AICBT_BTMODE_BT_WIFI_COMBO_TEST,  // wifi/bt combo test mode
-    AICBT_MODE_NULL = 0xFF,           // invalid value
-};
-
-enum aicbt_btport_type {
-    AICBT_BTPORT_NULL,
-    AICBT_BTPORT_MB,
-    AICBT_BTPORT_UART,
-};
-
-enum aicbt_uart_baud_type {
-    AICBT_UART_BAUD_115200     = 115200,
-    AICBT_UART_BAUD_921600     = 921600,
-    AICBT_UART_BAUD_1_5M       = 1500000,
-    AICBT_UART_BAUD_3_25M      = 3250000,
-};
-
-enum aicbt_uart_flowctrl_type {
-    AICBT_UART_FLOWCTRL_DISABLE = 0x0,    // uart without flow ctrl
-    AICBT_UART_FLOWCTRL_ENABLE,           // uart with flow ctrl
-};
-
-#define AICBSP_HWINFO_DEFAULT       (-1)
-#define AICBSP_CPMODE_DEFAULT       AICBSP_CPMODE_WORK
-#define AICBT_TXPWR_DFT                0x6F2F
-
-
-#define AICBT_BTMODE_DEFAULT        AICBT_BTMODE_BT_WIFI_COMBO
-#define AICBT_BTPORT_DEFAULT        AICBT_BTPORT_MB
-#define AICBT_UART_BAUD_DEFAULT     AICBT_UART_BAUD_1_5M
-#define AICBT_UART_FC_DEFAULT       AICBT_UART_FLOWCTRL_ENABLE
-#define AICBT_LPM_ENABLE_DEFAULT    0
-#define AICBT_TXPWR_LVL_DEFAULT     AICBT_TXPWR_DFT
-
-struct aicbsp_info_t aicbsp_info = {
-    .hwinfo   = AICBSP_HWINFO_DEFAULT,
-    .cpmode   = AICBSP_CPMODE_DEFAULT,
-};
-
-static struct aicbt_info_t aicbt_info = {
-    .btmode        = AICBT_BTMODE_DEFAULT,
-    .btport        = AICBT_BTPORT_DEFAULT,
-    .uart_baud     = AICBT_UART_BAUD_DEFAULT,
-    .uart_flowctrl = AICBT_UART_FC_DEFAULT,
-    .lpm_enable    = AICBT_LPM_ENABLE_DEFAULT,
-    .txpwr_lvl     = AICBT_TXPWR_LVL_DEFAULT,
-};
-#endif
 
 int rwnx_plat_bin_fw_upload_2(struct rwnx_hw *rwnx_hw, u32 fw_addr,
                                char *filename);
@@ -155,7 +41,6 @@ typedef u32 (*array3_tbl_t)[3];
 
 u32 syscfg_tbl_masked_8800dc[][3] = {
     //#ifdef CONFIG_PMIC_SETTING
-    #if defined(CONFIG_VRF_DCDC_MODE)
     {0x7000216C, (0x3 << 2), (0x1 << 2)}, // pmic_pmu_init
     {0x700021BC, (0x3 << 2), (0x1 << 2)},
     {0x70002118, ((0x7 << 4) | (0x1 << 7)), ((0x2 << 4) | (0x1 << 7))},
@@ -172,24 +57,6 @@ u32 syscfg_tbl_masked_8800dc[][3] = {
     {0x70001000, ((0x1 << 0) | (0x1 << 20) | (0x1 << 22)),
                  ((0x1 << 0) | (0x1 << 20) | (0x0 << 22))},
     {0x70001028, (0xf << 2), (0x1 << 2)},
-    #else
-    {0x7000216C, (0x3 << 2), (0x1 << 2)}, // pmic_pmu_init
-    {0x700021BC, (0x3 << 2), (0x1 << 2)},
-    {0x70002118, ((0x7 << 4) | (0x1 << 7)), ((0x2 << 4) | (0x1 << 7))},
-    {0x70002104, ((0x3F << 0) | (0x1 << 6)), ((0x2 << 0) | (0x1 << 6))},
-    {0x7000210C, ((0x3F << 0) | (0x1 << 6)), ((0x2 << 0) | (0x1 << 6))},
-    {0x70002170, (0xF << 0), (0x1 << 0)},
-    {0x70002190, (0x3F << 0), (24 << 0)},
-    {0x700021CC, ((0x7 << 4) | (0x1 << 7)), ((0x0 << 4) | (0x0 << 7))},
-    {0x700010A0, (0x1 << 11), (0x1 << 11)},
-    {0x70001034, ((0x1 << 20) | (0x7 << 26)), ((0x0 << 20) | (0x2 << 26))},
-    {0x70001038, (0x1 << 8), (0x1 << 8)},
-    {0x70001094, (0x3 << 2), (0x0 << 2)},
-    {0x700021D0, ((0x1 << 5) | (0x1 << 6)), ((0x1 << 5) | (0x1 << 6))},
-    {0x70001000, ((0x1 << 0) | (0x1 << 20) | (0x1 << 22)),
-                 ((0x0 << 0) | (0x1 << 20) | (0x0 << 22))},
-    {0x70001028, (0xf << 2), (0x1 << 2)},
-    #endif
     //#endif /* CONFIG_PMIC_SETTING */
     {0x00000000, 0x00000000, 0x00000000}, // last one
 };
@@ -211,13 +78,8 @@ u32 syscfg_tbl_masked_8800dc_h[][3] = {
     {0x70001038, (0x1 << 8), (0x1 << 8)},
     {0x70001094, (0x3 << 2), (0x0 << 2)},
     {0x700021D0, ((0x1 << 5) | (0x1 << 6)), ((0x1 << 5) | (0x1 << 6))},
-    #if defined(CONFIG_VRF_DCDC_MODE)
     {0x70001000, ((0x1 << 0) | (0x1 << 20) | (0x1 << 22)),
                  ((0x1 << 0) | (0x1 << 20) | (0x0 << 22))},
-    #else
-    {0x70001000, ((0x1 << 0) | (0x1 << 20) | (0x1 << 22)),
-                 ((0x0 << 0) | (0x1 << 20) | (0x0 << 22))},
-    #endif
     {0x70001028, (0xf << 2), (0x1 << 2)},
 
     {0x00000000, 0x00000000, 0x00000000}, // last one
@@ -241,17 +103,8 @@ u32 syscfg_tbl_8800dc[][2] = {
 u32 patch_tbl_wifisetting[][2] =
 {
     {0x0004, 0x00020010}, //wdt_reboot_type, wdt_period_sec
-    #if !defined(CONFIG_FPGA_VERIFICATION)
     {0x0090, 0x0013FC00}, //rx_ringbuf_start2
-    #endif
-#ifdef CONFIG_USB_TX_AGGR
-    {0x0100, 0x03021714}, //usb fc params(rx msg fc recover, rx msg fc trigger, wifi fc recover, wifi fc trigger)
-    {0x0120, 0x140A0100}, //usb agg tx params(total cnt, aggr cnt, out en, global out nak)
-#endif //CONFIG_USB_TX_AGGR
     {0x00b0, 0xAD180100},
-#ifdef CONFIG_PRBREQ_REPORT
-    {0x0138, 0x00010a00}, //apm probe resp offload en
-#endif
 };
 
 u32 jump_tbl[][2] =
@@ -1119,106 +972,7 @@ uint32_t agc_cfg_ram[] = {
     0x00000000
 };
 
-#if !defined(CONFIG_EXT_FEM_8800DCDW)
 uint32_t txgain_map[96] =  {
-#ifdef CONFIG_FPGA_VERIFICATION
-    0x20c0c971,
-    0x20c0c980,
-    0x20c0c992,
-    0x20c0c9a6,
-    0x20c0c9bf,
-    0x20c0caa5,
-    0x20c0cabd,
-    0x20c0cba0,
-    0x20c0cbb6,
-    0x20c0cbea,
-    0x20c0ccc5,
-    0x20c0cdac,
-    0x20c0cdd0,
-    0x20c0ceb2,
-    0x20c0ceff,
-    0x20c0cfff,
-    0x20c0c922,
-    0x20c0c922,
-    0x20c0c922,
-    0x20c0c922,
-    0x20c0c922,
-    0x20c0c922,
-    0x20c0c922,
-    0x20c0c927,
-    0x20c0c92c,
-    0x20c0c931,
-    0x20c0c937,
-    0x20c0c93f,
-    0x20c0c946,
-    0x20c0c94f,
-    0x20c0c959,
-    0x20c0c964,
-    0x20c0cbee,
-    0x20c0cce0,
-    0x20c0ccff,
-    0x20c0cde2,
-    0x20c0cdfe,
-    0x20c0cede,
-    0x20c0cefc,
-    0x20c0cfd9,
-    0x20c0cff8,
-    0x20c0cfff,
-    0x20c0cfff,
-    0x20c0cfff,
-    0x20c0cfff,
-    0x20c0cfff,
-    0x20c0cfff,
-    0x20c0cfff,
-    0x20c0c97c,
-    0x20c0c97c,
-    0x20c0c97c,
-    0x20c0c97c,
-    0x20c0c97c,
-    0x20c0c97c,
-    0x20c0c97c,
-    0x20c0c98c,
-    0x20c0ca79,
-    0x20c0ca89,
-    0x20c0cb74,
-    0x20c0cb84,
-    0x20c0cb94,
-    0x20c0cba8,
-    0x20c0cbbb,
-    0x20c0cbd2,
-    0x20c0cbee,
-    0x20c0cce0,
-    0x20c0ccff,
-    0x20c0cde2,
-    0x20c0cdfe,
-    0x20c0cede,
-    0x20c0cefc,
-    0x20c0cfd9,
-    0x20c0cff8,
-    0x20c0cfff,
-    0x20c0cfff,
-    0x20c0cfff,
-    0x20c0cfff,
-    0x20c0cfff,
-    0x20c0cfff,
-    0x20c0cfff,
-    0x20c0c97c,
-    0x20c0c97c,
-    0x20c0c97c,
-    0x20c0c97c,
-    0x20c0c97c,
-    0x20c0c97c,
-    0x20c0c97c,
-    0x20c0c98c,
-    0x20c0ca79,
-    0x20c0ca89,
-    0x20c0cb74,
-    0x20c0cb84,
-    0x20c0cb94,
-    0x20c0cba8,
-    0x20c0cbbb,
-    0x20c0cbd2,
-#else
     //11b
     0x00ffd780,
     0x00ffd872,
@@ -1318,7 +1072,6 @@ uint32_t txgain_map[96] =  {
     0x00ffc689,
     0x00ffc780,
     0x00ffc790,
-#endif
 };
 
 const uint32_t txgain_map_h[96] =
@@ -1424,213 +1177,6 @@ const uint32_t txgain_map_h[96] =
     0xffc86b, //7
 };
 
-#else /* #ifdef CONFIG_EXT_FEM_8800DCDW */
-const uint32_t txgain_map_femkct[96] =
-{
-    //11b
-    0x00ffd780,//15
-    0x00ffd872,//16
-    0x00ffd880,//17
-    0x00ffd972,//18
-    0x00ffd980,//19
-    0x00ffda72,//20
-    0x00ffda80,//21
-    0x00ffdb72,//22
-    0x00ffdb80,//23
-    0x00ffdc72,//24
-    0x00ffdc80,//25
-    0x00ffdd72,//26
-    0x00ffdd80,//27
-    0x00ffde72,//28
-    0x00ffde80,//29
-    0x00ffdf72,//30
-    0x00ffd072,//-1
-    0x00ffd072,//0
-    0x00ffd080,//1
-    0x00ffd172,//2
-    0x00ffd180,//3
-    0x00ffd272,//4
-    0x00ffd280,//5
-    0x00ffd36d,//6
-    0x00ffd379,//7
-    0x00ffd46d,//8
-    0x00ffd479,//9
-    0x00ffd572,//10
-    0x00ffd580,//11
-    0x00ffd672,//12
-    0x00ffd680,//13
-    0x00ffd772,//14
-    //high
-    0x00ffc872,//11
-    0x00ffc880,//12
-    0x00ffc972,//13
-    0x00ffc980,//14
-    0x00ffca72,//15
-    0x00ffca80,//16
-    0x00ffcb72,//17
-    0x00ffcb80,//18
-    0x00ffcc72,//19
-    0x00ffcc80,//20
-    0x00ffcd72,//21
-    0x00ffcd80,//22
-    0x00ffce72,//23
-    0x00ffce80,//24
-    0x00ffcf72,//25
-    0x00ffcf80,//26
-    0x00ffc072,//-5
-    0x00ffc080,//-4
-    0x00ffc172,//-3
-    0x00ffc180,//-2
-    0x00ffc272,//-1
-    0x00ffc280,//0
-    0x00ffc372,//1
-    0x00ffc380,//2
-    0x00ffc472,//3
-    0x00ffc480,//4
-    0x00ffc572,//5
-    0x00ffc580,//6
-    0x00ffc672,//7
-    0x00ffc680,//8
-    0x00ffc772,//9
-    0x00ffc780,//10
-    //low
-    0x00ffc872,//11
-    0x00ffc880,//12
-    0x00ffc972,//13
-    0x00ffc980,//14
-    0x00ffca72,//15
-    0x00ffca80,//16
-    0x00ffcb72,//17
-    0x00ffcb80,//18
-    0x00ffcc72,//19
-    0x00ffcc80,//20
-    0x00ffcd72,//21
-    0x00ffcd80,//22
-    0x00ffce72,//23
-    0x00ffce80,//24
-    0x00ffcf72,//26
-    0x00ffcf80,//27
-    0x00ffc072,//-5
-    0x00ffc080,//-4
-    0x00ffc172,//-3
-    0x00ffc180,//-2
-    0x00ffc272,//-1
-    0x00ffc280,//0
-    0x00ffc372,//1
-    0x00ffc380,//2
-    0x00ffc472,//3
-    0x00ffc480,//4
-    0x00ffc572,//5
-    0x00ffc580,//6
-    0x00ffc672,//7
-    0x00ffc680,//8
-    0x00ffc772,//9
-    0x00ffc780,//10
-};
-
-const uint32_t txgain_map_femkct_h[96] =
-{
-    //11b
-    0x00ffd872,//15
-    0x00ffd880,//16
-    0x00ffd972,//17
-    0x00ffd980,//18
-    0x00ffd990,//19
-    0x00ffda72,//20
-    0x00ffda80,//21
-    0x00ffdb72,//22
-    0x00ffdb80,//23
-    0x00ffdc72,//24
-    0x00ffdc80,//25
-    0x00ffdd72,//26
-    0x00ffdd80,//27
-    0x00ffde72,//28
-    0x00ffde80,//29
-    0x00ffdf72,//30
-    0x00ffd072,//-1
-    0x00ffd072,//0
-    0x00ffd080,//1
-    0x00ffd172,//2
-    0x00ffd180,//3
-    0x00ffd272,//4
-    0x00ffd280,//5
-    0x00ffd379,//6
-    0x00ffd46d,//7
-    0x00ffd479,//8
-    0x00ffd572,//9
-    0x00ffd580,//10
-    0x00ffd672,//11
-    0x00ffd680,//12
-    0x00ffd772,//13
-    0x00ffd780,//14
-    //high
-    0x00ffc880,//11
-    0x00ffc972,//12
-    0x00ffc980,//13
-    0x00ffca72,//14
-    0x00ffca80,//15
-    0x00ffcb72,//16
-    0x00ffcb80,//17
-    0x00ffcc72,//18
-    0x00ffcc80,//19
-    0x00ffcc90,//20
-    0x00ffcd72,//21
-    0x00ffcd80,//22
-    0x00ffce72,//23
-    0x00ffce80,//24
-    0x00ffcf72,//25
-    0x00ffcf80,//26
-    0x00ffc080,//-5
-    0x00ffc172,//-4
-    0x00ffc180,//-3
-    0x00ffc272,//-2
-    0x00ffc280,//-1
-    0x00ffc372,//0
-    0x00ffc380,//1
-    0x00ffc472,//2
-    0x00ffc480,//3
-    0x00ffc572,//4
-    0x00ffc580,//5
-    0x00ffc672,//6
-    0x00ffc680,//7
-    0x00ffc772,//8
-    0x00ffc780,//9
-    0x00ffc872,//10
-    //low
-    0x00ffc880,//11
-    0x00ffc972,//12
-    0x00ffc980,//13
-    0x00ffca72,//14
-    0x00ffca80,//15
-    0x00ffcb72,//16
-    0x00ffcb80,//17
-    0x00ffcc72,//18
-    0x00ffcc80,//19
-    0x00ffcc90,//20
-    0x00ffcd72,//21
-    0x00ffcd80,//22
-    0x00ffce72,//23
-    0x00ffce80,//24
-    0x00ffcf72,//25
-    0x00ffcf80,//26
-    0x00ffc080,//-5
-    0x00ffc172,//-4
-    0x00ffc180,//-3
-    0x00ffc272,//-2
-    0x00ffc280,//-1
-    0x00ffc372,//0
-    0x00ffc380,//1
-    0x00ffc472,//2
-    0x00ffc480,//3
-    0x00ffc572,//4
-    0x00ffc580,//5
-    0x00ffc672,//6
-    0x00ffc680,//7
-    0x00ffc772,//8
-    0x00ffc780,//9
-    0x00ffc872,//10
-};
-#endif
 
 u32 patch_tbl_func[][2] =
 {
@@ -1645,7 +1191,6 @@ u32 patch_tbl_rf_func[][2] =
 };
 
 
-#if !defined(CONFIG_EXT_FEM_8800DCDW)
 u32 wifi_txgain_table_24g_8800dcdw[32] =
 {
     0xA4B22189, //index 0
@@ -1790,79 +1335,6 @@ u32 wifi_txgain_table_24g_1_8800dcdw_h[32] =
     0x00001825,
 };
 
-#else /* #ifdef CONFIG_EXT_FEM_8800DCDW */
-// ofdm
-uint32_t wifi_txgain_table_24g_8800dcdw_femkct[32] = {
-    0x919221C2, //index 0
-    0x00007825,
-    0x899221C3, //index 1
-    0x00007825,
-    0x8B9221C3, //index 2
-    0x00007825,
-    0x929221C3, //index 3
-    0x00007825,
-    0x949221C4, //index 4
-    0x00007825,
-    0x969221C4, //index 5
-    0x00007825,
-    0x949221C6, //index 6
-    0x00007825,
-    0x949221C8, //index 7
-    0x00007825,
-    0x9C9221C8, //index 8
-    0x00007825,
-    0x9C9221CA, //index 9
-    0x00007825,
-    0x9C9221CB, //index 10
-    0x00007825,
-    0x939221D5, //index 11
-    0x00007825,
-    0x9B9221D7, //index 12
-    0x00007825,
-    0xA49221D7, //index 13
-    0x00007825,
-    0xA79221D7, //index 14
-    0x00007825,
-    0xBD9221D7, //index 15
-    0x00007825,
-};
-
-// 11b
-uint32_t wifi_txgain_table_24g_1_8800dcdw_femkct[32] = {
-    0x836E20C2, //index 0
-    0x00003024,
-    0x856E20C2, //index 1
-    0x00003024,
-    0x826E20C3, //index 2
-    0x00003024,
-    0x836E20C3, //index 3
-    0x00003024,
-    0x856E20C3, //index 4
-    0x00003024,
-    0x876E20C3, //index 5
-    0x00003024,
-    0x8B6E20C3, //index 6
-    0x00003024,
-    0x926E20C4, //index 7
-    0x00003024,
-    0x9A6E20C4, //index 8
-    0x00003024,
-    0x936E20C5, //index 9
-    0x00003024,
-    0x936E20C7, //index 10
-    0x00003024,
-    0xA16E20C8, //index 11
-    0x00003024,
-    0xA16E20CA, //index 12
-    0x00003024,
-    0xA26E20CB, //index 13
-    0x00003024,
-    0xAA6E20CD, //index 14
-    0x00003024,
-    0xAC7220CF, //index 15
-    0x00003024,
-};
-#endif
 
 u32 wifi_rxgain_table_24g_20m_8800dcdw[64] = {
     0x82f282d1,//index 0
@@ -2006,230 +1478,9 @@ u32 adaptivity_patch_tbl[][2] = {
 };
 //adap test
 
-#ifdef CONFIG_LOAD_BT_PATCH_IN_FDRV
-int rwnx_get_patch_addr_from_patch_table(struct rwnx_hw *rwnx_hw, char *filename, uint32_t *fw_patch_base_addr)
-{
-    int size;
-    int ret = 0;
-    uint8_t *rawdata=NULL;
-    uint8_t *p = NULL;
-    uint32_t *data = NULL;
-    uint32_t type = 0, len = 0;
-    int j;
 
-    /* load aic firmware */
-    size = rwnx_request_firmware_common(rwnx_hw, (u32 **)&rawdata, filename);
-
-    /* Copy the file on the Embedded side */
-    printk("### Upload %s fw_patch_table, size=%d\n", filename, size);
-
-    if (size <= 0) {
-        printk("wrong size of firmware file\n");
-        ret = -1;
-        goto err;
-    }
-
-    p = rawdata;
-
-    if (memcmp(p, AICBT_PT_TAG, sizeof(AICBT_PT_TAG) < 16 ? sizeof(AICBT_PT_TAG) : 16)) {
-        printk("TAG err\n");
-        ret = -1;
-        goto err;
-    }
-    p += 16;
-
-    while (p - rawdata < size) {
-        printk("size = %d  p - rawdata = 0x%0lx \r\n", size, p - rawdata);
-        p += 16;
-
-        type = *(uint32_t *)p;
-        p += 4;
-
-        len = *(uint32_t *)p;
-        p += 4;
-        printk("cur->type %x, len %d\n", type, len);
-
-        if(type >= 1000 ) {//Temp Workaround
-            len = 0;
-        }else{
-            data = (uint32_t *)p;
-            if (type == AICBT_PT_NULL) {
-                *(fw_patch_base_addr) = *(data + 3);
-                printk("addr found %x\n", *(fw_patch_base_addr));
-                for (j = 0; j < len; j++) {
-                    printk("addr %x\n", *(data+j));
-                }
-                break;
-            }
-            p += len * 8;
-        }
-    }
-
-    vfree(rawdata);
-    return ret;
-err:
-    //aicbt_patch_table_free(&head);
-
-    if (rawdata){
-        vfree(rawdata);
-    }
-    return ret;
-}
-
-int rwnx_patch_table_free(struct aicbt_patch_table **head)
-{
-	struct aicbt_patch_table *p = *head, *n = NULL;
-	while (p) {
-		n = p->next;
-		vfree(p->name);
-		vfree(p->data);
-		vfree(p);
-		p = n;
-	}
-	*head = NULL;
-	return 0;
-}
-
-int rwnx_patch_table_load(struct rwnx_hw *rwnx_hw, struct aicbt_patch_table *_head)
-{
-	struct aicbt_patch_table *head, *p;
-	int ret = 0, i;
-	uint32_t *data = NULL;
-
-	head = _head;
-	for (p = head; p != NULL; p = p->next) {
-		data = p->data;
-		if(AICBT_PT_BTMODE == p->type){
-			*(data + 1)  = aicbsp_info.hwinfo < 0;
-			*(data + 3) = aicbsp_info.hwinfo;
-			*(data + 5)  = aicbsp_info.cpmode;
-
-			*(data + 7) = aicbt_info.btmode;
-			*(data + 9) = aicbt_info.btport;
-			*(data + 11) = aicbt_info.uart_baud;
-			*(data + 13) = aicbt_info.uart_flowctrl;
-			*(data + 15) = aicbt_info.lpm_enable;
-			*(data + 17) = aicbt_info.txpwr_lvl;
-
-		}
-		if (p->type == AICBT_PT_NULL || p->type == AICBT_PT_PWRON) {
-            continue;
-        }
-
-
-        if (p->type == AICBT_PT_VER) {
-            char *data_s = (char *)p->data;
-            printk("patch version %s\n", data_s);
-            continue;
-        }
-
-        if (p->len == 0) {
-            printk("len is 0\n");
-            continue;
-        }
-
-		for (i = 0; i < p->len; i++) {
-			ret = rwnx_send_dbg_mem_write_req(rwnx_hw, *data, *(data + 1));
-			if (ret != 0)
-				return ret;
-			data += 2;
-		}
-
-	}
-	rwnx_patch_table_free(&head);
-	return 0;
-}
-
-
-
-
-int rwnx_patch_table_download(struct rwnx_hw *rwnx_hw, char *filename)
-{
-    struct aicbt_patch_table *head = NULL;
-    struct aicbt_patch_table *new = NULL;
-    struct aicbt_patch_table *cur = NULL;
-        int size;
-    int ret = 0;
-    uint8_t *rawdata=NULL;
-    uint8_t *p = NULL;
-
-    /* load aic firmware */
-    size = rwnx_request_firmware_common(rwnx_hw, (u32 **)&rawdata, filename);
-
-    /* Copy the file on the Embedded side */
-    printk("### Upload %s fw_patch_table, size=%d\n", filename, size);
-
-    if (size <= 0) {
-        printk("wrong size of firmware file\n");
-        ret = -1;
-        goto err;
-    }
-
-    p = rawdata;
-
-    if (memcmp(p, AICBT_PT_TAG, sizeof(AICBT_PT_TAG) < 16 ? sizeof(AICBT_PT_TAG) : 16)) {
-        printk("TAG err\n");
-        ret = -1;
-        goto err;
-    }
-    p += 16;
-
-    while (p - rawdata < size) {
-        printk("size = %d  p - rawdata = 0x%0lx \r\n", size, p - rawdata);
-        new = (struct aicbt_patch_table *)vmalloc(sizeof(struct aicbt_patch_table));
-        memset(new, 0, sizeof(struct aicbt_patch_table));
-        if (head == NULL) {
-            head = new;
-            cur  = new;
-        } else {
-            cur->next = new;
-            cur = cur->next;
-        }
-
-        cur->name = (char *)vmalloc(sizeof(char) * 16);
-        memset(cur->name, 0, sizeof(char) * 16);
-        memcpy(cur->name, p, 16);
-        p += 16;
-
-        cur->type = *(uint32_t *)p;
-        p += 4;
-
-        cur->len = *(uint32_t *)p;
-        p += 4;
-        printk("cur->type %x, len %d\n", cur->type, cur->len);
-
-        if((cur->type )  >= 1000 ) {//Temp Workaround
-            cur->len = 0;
-        }else{
-            cur->data = (uint32_t *)vmalloc(sizeof(uint8_t) * cur->len * 8);
-            memset(cur->data, 0, sizeof(uint8_t) * cur->len * 8);
-            memcpy(cur->data, p, cur->len * 8);
-            p += cur->len * 8;
-        }
-    }
-
-    vfree(rawdata);
-    rwnx_patch_table_load(rwnx_hw, head);
-    printk("fw_patch_table download complete\n\n");
-
-    return ret;
-err:
-    //aicbt_patch_table_free(&head);
-
-    if (rawdata){
-        vfree(rawdata);
-    }
-    return ret;
-}
-#endif
-
-#ifdef CONFIG_DPD
 rf_misc_ram_lite_t dpd_res;
-#endif
 
-#ifdef CONFIG_LOFT_CALIB
-rf_misc_ram_lite_t loft_res_local;
-#endif
 
 int aicwf_patch_table_load(struct rwnx_hw *rwnx_hw, char *filename)
 {
@@ -2323,9 +1574,6 @@ int aicwf_patch_var_config_8800dc(struct rwnx_hw *rwnx_hw)
     rd_ext_flags_val = cfm.memdata;
     wr_ext_flags_val = cfm.memdata;
     AICWFDBG(LOGINFO, "rd ext_flags: 0x%x\r\n", rd_ext_flags_val);
-    #ifdef CONFIG_POWER_LIMIT
-    wr_ext_flags_val = rd_ext_flags_val | USER_CHAN_MAX_TXPWR_EN_FLAG;
-    #endif
     if (wr_ext_flags_val != rd_ext_flags_val) {
         ret = rwnx_send_dbg_mem_write_req(rwnx_hw, rd_ext_flags_addr, wr_ext_flags_val);
         if (ret) {
@@ -2343,7 +1591,6 @@ extern int get_adap_test(void);
 
 void aicwf_patch_config_8800dc(struct rwnx_hw *rwnx_hw)
 {
-    #ifdef CONFIG_ROM_PATCH_EN
     int ret = 0;
     int cnt = 0;
 
@@ -2465,23 +1712,12 @@ void aicwf_patch_config_8800dc(struct rwnx_hw *rwnx_hw)
             }
         }
 
-        #if !defined(CONFIG_FPGA_VERIFICATION)
         if ((IS_CHIP_ID_H())) {
-            #if defined(CONFIG_EXT_FEM_8800DCDW)
-            txgain_cfg_size = sizeof(txgain_map_femkct_h);
-            txgain_cfg_array = (u32 *)txgain_map_femkct_h;
-            #else
             txgain_cfg_size = sizeof(txgain_map_h);
             txgain_cfg_array = (u32 *)txgain_map_h;
-            #endif
         } else {
-            #if defined(CONFIG_EXT_FEM_8800DCDW)
-            txgain_cfg_size = sizeof(txgain_map_femkct);
-            txgain_cfg_array = (u32 *)txgain_map_femkct;
-            #else
             txgain_cfg_size = sizeof(txgain_map);
             txgain_cfg_array = (u32 *)txgain_map;
-            #endif
         }
         ret = rwnx_send_dbg_mem_block_write_req(rwnx_hw, txgain_cfg_addr, txgain_cfg_size, txgain_cfg_array);
         if (ret) {
@@ -2505,11 +1741,6 @@ void aicwf_patch_config_8800dc(struct rwnx_hw *rwnx_hw)
             if(ret){
                 printk("patch_tbl upload fail: err:%d\r\n", ret);
             }
-#ifdef CONFIG_FOR_IPCAM
-            if ((ret = rwnx_send_dbg_mem_write_req(rwnx_hw, 0x00111944, 0x00000101))) {
-                AICWFDBG(LOGERROR, "patch_tbl_func %x write fail\n", patch_tbl_func_base[cnt][0]);
-            }
-#endif
         } else if (chip_sub_id == 2) {
             ret = aicwf_patch_table_load(rwnx_hw, RWNX_MAC_PATCH_TABLE_8800DC_H_U02);
             if(ret){
@@ -2523,7 +1754,6 @@ void aicwf_patch_config_8800dc(struct rwnx_hw *rwnx_hw)
             printk("unsupported id: %d\n", chip_sub_id);
         }
 
-        #endif
     } else {
         if (chip_sub_id == 0) {
             u32 patch_tbl_rf_func_num = sizeof(patch_tbl_rf_func)/sizeof(u32)/2;
@@ -2534,7 +1764,6 @@ void aicwf_patch_config_8800dc(struct rwnx_hw *rwnx_hw)
             }
         }
     }
-    #endif
 }
 
 
@@ -2552,7 +1781,6 @@ int aicwf_set_rf_config_8800dc(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_c
 
 
 	if (testmode == FW_NORMAL_MODE) {
-        #if !defined(CONFIG_EXT_FEM_8800DCDW)
         if (IS_CHIP_ID_H()) {
             if ((ret = rwnx_send_rf_config_req(rwnx_hw, 0,    1, (u8_l *)wifi_txgain_table_24g_8800dcdw_h, 128)))
                 return -1;
@@ -2564,18 +1792,6 @@ int aicwf_set_rf_config_8800dc(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_c
             if ((ret = rwnx_send_rf_config_req(rwnx_hw, 16,    1, (u8_l *)wifi_txgain_table_24g_1_8800dcdw, 128)))
                 return -1;
         }
-        #else /* #ifdef CONFIG_EXT_FEM_8800DCDW */
-        {
-            ret = rwnx_send_rf_config_req(rwnx_hw, 0,    1, (u8_l *)wifi_txgain_table_24g_8800dcdw_femkct, 128);
-            if (ret) {
-                return -1;
-            }
-            ret = rwnx_send_rf_config_req(rwnx_hw, 16,    1, (u8_l *)wifi_txgain_table_24g_1_8800dcdw_femkct, 128);
-            if (ret) {
-                return -1;
-            }
-        }
-        #endif
 
 		if ((ret = rwnx_send_rf_config_req(rwnx_hw, 0,	0, (u8_l *)wifi_rxgain_table_24g_20m_8800dcdw, 256)))
 			return -1;
@@ -2588,17 +1804,6 @@ int aicwf_set_rf_config_8800dc(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_c
 		}
 	} else if (testmode == FW_RFTEST_MODE) {
         if (chip_sub_id >= 1) {
-            #ifdef CONFIG_DPD
-            #ifndef CONFIG_FORCE_DPD_CALIB
-            if (is_file_exist(FW_DPDRESULT_NAME_8800DC) == 1) {
-                AICWFDBG(LOGINFO, "%s load dpd bin\n", __func__);
-                ret = aicwf_dpd_result_load_8800dc(rwnx_hw, &dpd_res);
-                if (ret) {
-                    AICWFDBG(LOGINFO, "load dpd bin fail: %d\n", ret);
-                    return ret;
-                }
-            }
-            #endif
             if (dpd_res.bit_mask[1]) {
                 ret = aicwf_dpd_result_apply_8800dc(rwnx_hw, &dpd_res);
                 if (ret) {
@@ -2606,23 +1811,6 @@ int aicwf_set_rf_config_8800dc(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_c
                     return ret;
                 }
             }
-            #elif defined(CONFIG_LOFT_CALIB)
-            if (loft_res_local.bit_mask[1]) {
-                ret = aicwf_loft_result_apply_8800dc(rwnx_hw, &loft_res_local);
-                if (ret) {
-                    AICWFDBG(LOGINFO, "apply loft res fail: %d\n", ret);
-                    return ret;
-                }
-            }
-            #else
-            {
-                ret = aicwf_misc_ram_init_8800dc(rwnx_hw);
-                if (ret) {
-                    AICWFDBG(LOGINFO, "misc ram init fail: %d\n", ret);
-                    return ret;
-                }
-            }
-            #endif
             ret = rwnx_send_rf_calib_req(rwnx_hw, cfm);
             if (ret) {
                 AICWFDBG(LOGINFO, "rf calib req fail: %d\n", ret);
@@ -2639,41 +1827,17 @@ extern char aic_fw_path[200];
 int aicwf_plat_patch_load_8800dc(struct rwnx_hw *rwnx_hw)
 {
     int ret = 0;
-#if !defined(CONFIG_FPGA_VERIFICATION)
     if (chip_sub_id == 0) {
         ret = rwnx_plat_bin_fw_upload_2(rwnx_hw, ROM_FMAC_PATCH_ADDR, RWNX_MAC_PATCH_NAME2_8800DC);
     } else if (chip_sub_id == 1) {
-#ifdef CONFIG_LOAD_BT_PATCH_IN_FDRV
-		uint32_t fw_ram_patch_base_addr = FW_RAM_PATCH_BASE_ADDR;
-		ret = rwnx_get_patch_addr_from_patch_table(rwnx_hw, FW_PATCH_TABLE_NAME_U02, &fw_ram_patch_base_addr);
-		//bt patch
-		printk("%s %x\n", __func__, fw_ram_patch_base_addr);
-		ret = rwnx_plat_bin_fw_upload_2(rwnx_hw, FW_8800DC_U02_ADID_ADDR, FW_ADID_BASE_NAME);
-		//fw_ram_patch_base_addr, FW_PATCH_BASE_NAME_U02
-		ret = rwnx_plat_bin_fw_upload_2(rwnx_hw, fw_ram_patch_base_addr, FW_PATCH_BASE_NAME_U02);
-		//bt patch table
-		ret = rwnx_patch_table_download(rwnx_hw, FW_PATCH_TABLE_NAME_U02);
-#endif
 		//wifi patch
         ret = rwnx_plat_bin_fw_upload_2(rwnx_hw, ROM_FMAC_PATCH_ADDR, RWNX_MAC_PATCH_NAME2_8800DC_U02);
     } else if (chip_sub_id == 2) {
-#ifdef CONFIG_LOAD_BT_PATCH_IN_FDRV
-		uint32_t fw_ram_patch_base_addr = FW_RAM_PATCH_BASE_ADDR;
-		ret = rwnx_get_patch_addr_from_patch_table(rwnx_hw, FW_PATCH_TABLE_NAME_U02, &fw_ram_patch_base_addr);
-		//bt patch
-		printk("%s %x\n", __func__, fw_ram_patch_base_addr);
-		ret = rwnx_plat_bin_fw_upload_2(rwnx_hw, FW_8800DC_U02_ADID_ADDR, FW_ADID_BASE_NAME);
-		//fw_ram_patch_base_addr, FW_PATCH_BASE_NAME_U02
-		ret = rwnx_plat_bin_fw_upload_2(rwnx_hw, fw_ram_patch_base_addr, FW_PATCH_BASE_NAME_U02H);
-		//bt patch table
-		ret = rwnx_patch_table_download(rwnx_hw, FW_PATCH_TABLE_NAME_U02H);
-#endif
 		//wifi patch
         ret = rwnx_plat_bin_fw_upload_2(rwnx_hw, ROM_FMAC_PATCH_ADDR, RWNX_MAC_PATCH_NAME2_8800DC_H_U02);
     } else {
         printk("unsupported id: %d\n", chip_sub_id);
     }
-#endif
     return ret;
 }
 
@@ -2688,7 +1852,6 @@ int aicwf_plat_rftest_load_8800dc(struct rwnx_hw *rwnx_hw)
     return ret;
 }
 
-#if defined(CONFIG_DPD) || defined(CONFIG_LOFT_CALIB)
 int aicwf_misc_ram_valid_check_8800dc(struct rwnx_hw *rwnx_hw, int *valid_out)
 {
     int ret = 0;
@@ -2775,7 +1938,6 @@ int aicwf_plat_calib_load_8800dc(struct rwnx_hw *rwnx_hw)
     }
     return ret;
 }
-#endif
 
 int aicwf_misc_ram_init_8800dc(struct rwnx_hw *rwnx_hw)
 {
@@ -2806,7 +1968,6 @@ int aicwf_misc_ram_init_8800dc(struct rwnx_hw *rwnx_hw)
     return ret;
 }
 
-#ifdef CONFIG_DPD
 int aicwf_dpd_calib_8800dc(struct rwnx_hw *rwnx_hw, rf_misc_ram_lite_t *dpd_res)
 {
     int ret = 0;
@@ -2936,182 +2097,7 @@ int aicwf_dpd_result_apply_8800dc(struct rwnx_hw *rwnx_hw, rf_misc_ram_lite_t *d
     return ret;
 }
 
-#ifndef CONFIG_FORCE_DPD_CALIB
-int aicwf_dpd_result_load_8800dc(struct rwnx_hw *rwnx_hw, rf_misc_ram_lite_t *dpd_res)
-{
-    int ret = 0;
-    int size;
-    u32 *dst=NULL;
-    char *filename = FW_DPDRESULT_NAME_8800DC;
-    AICWFDBG(LOGINFO, "dpd_res file path:%s \r\n", filename);
-    /* load file */
-    size = rwnx_request_firmware_common(rwnx_hw, &dst, filename);
-    if (size <= 0) {
-        AICWFDBG(LOGERROR, "wrong size of dpd_res file\n");
-        dst = NULL;
-        return -1;
-    }
-    AICWFDBG(LOGINFO, "### Load file done: %s, size=%d, dst[0]=%x\n", filename, size, dst[0]);
-    memcpy((u8 *)dpd_res, (u8 *)dst, sizeof(rf_misc_ram_lite_t));
-    if (dst) {
-        rwnx_release_firmware_common(&dst);
-    }
-    return ret;
-}
 
-#define FW_PATH_MAX_LEN 200
-extern char aic_fw_path[FW_PATH_MAX_LEN];
-
-int aicwf_dpd_result_write_8800dc(void *buf, int buf_len)
-{
-    int sum = 0, len = 0;
-    char *path = NULL;
-    struct file *fp = NULL;
-    loff_t pos = 0;
-    mm_segment_t fs;
-
-	AICWFDBG(LOGINFO, "%s\n", __func__);
-    path = __getname();
-    if (!path) {
-        AICWFDBG(LOGINFO, "get path fail\n");
-        return -1;
-    }
-
-    len = snprintf(path, FW_PATH_MAX_LEN, "%s/%s", aic_fw_path, FW_DPDRESULT_NAME_8800DC);
-    //AICWFDBG(LOGINFO, "%s\n", path);
-
-    fp = filp_open(path, O_RDWR | O_CREAT, 0644);
-    if (IS_ERR(fp)) {
-        AICWFDBG(LOGINFO, "fp open fial\n");
-		__putname(path);
-        fp = NULL;
-        return -1;
-    }
-
-    fs = get_fs();
-    set_fs(KERNEL_DS);
-    sum = kernel_write(fp, buf, buf_len, &pos);
-
-    set_fs(fs);
-    __putname(path);
-    filp_close(fp, NULL);
-	fp = NULL;
-
-    return 0;
-}
-#endif /* !CONFIG_FORCE_DPD_CALIB */
-#endif
-
-#ifdef CONFIG_LOFT_CALIB
-int aicwf_loft_calib_8800dc(struct rwnx_hw *rwnx_hw, rf_misc_ram_lite_t *loft_res)
-{
-    int ret = 0;
-    uint32_t fw_addr, boot_type;
-    int valid_flag;
-    ret = aicwf_misc_ram_valid_check_8800dc(rwnx_hw, &valid_flag);
-    if (ret) {
-        AICWFDBG(LOGINFO, "misc ram check fail: %d\n", ret);
-        return ret;
-    }
-    if (valid_flag) {
-        AICWFDBG(LOGINFO, "misc ram valid, skip calib process\n");
-        return ret;
-    }
-    ret = aicwf_plat_calib_load_8800dc(rwnx_hw);
-    if (ret) {
-        AICWFDBG(LOGINFO, "load calib bin fail: %d\n", ret);
-        return ret;
-    }
-    /* fw start */
-    fw_addr = 0x00130009;
-    boot_type = HOST_START_APP_FNCALL;
-    AICWFDBG(LOGINFO, "Start app: %08x, %d\n", fw_addr, boot_type);
-    ret = rwnx_send_dbg_start_app_req(rwnx_hw, fw_addr, boot_type);
-    if (ret) {
-        AICWFDBG(LOGINFO, "start app fail: %d\n", ret);
-        return ret;
-    }
-    { // read loft res
-        const uint32_t cfg_base = 0x10164;
-        struct dbg_mem_read_cfm cfm;
-        uint32_t misc_ram_addr;
-        uint32_t ram_base_addr, ram_word_cnt;
-        int i;
-        ret = rwnx_send_dbg_mem_read_req(rwnx_hw, cfg_base + 0x14, &cfm);
-        if (ret) {
-            AICWFDBG(LOGERROR, "rf misc ram[0x%x] rd fail: %d\n", cfg_base + 0x14, ret);
-            return ret;
-        }
-        misc_ram_addr = cfm.memdata;
-        // bit_mask
-        ram_base_addr = misc_ram_addr + offsetof(rf_misc_ram_t, bit_mask);
-        ram_word_cnt = (MEMBER_SIZE(rf_misc_ram_t, bit_mask) + MEMBER_SIZE(rf_misc_ram_t, reserved)) / 4;
-        for (i = 0; i < ram_word_cnt; i++) {
-            ret = rwnx_send_dbg_mem_read_req(rwnx_hw, ram_base_addr + i * 4, &cfm);
-            if (ret) {
-                AICWFDBG(LOGERROR, "bit_mask[0x%x] rd fail: %d\n",  ram_base_addr + i * 4, ret);
-                return ret;
-            }
-            loft_res->bit_mask[i] = cfm.memdata;
-        }
-        // loft_res
-        ram_base_addr = misc_ram_addr + offsetof(rf_misc_ram_t, loft_res);
-        ram_word_cnt = MEMBER_SIZE(rf_misc_ram_t, loft_res) / 4;
-        for (i = 0; i < ram_word_cnt; i++) {
-            ret = rwnx_send_dbg_mem_read_req(rwnx_hw, ram_base_addr + i * 4, &cfm);
-            if (ret) {
-                AICWFDBG(LOGERROR, "loft_res[0x%x] rd fail: %d\n",  ram_base_addr + i * 4, ret);
-                return ret;
-            }
-            loft_res->loft_res[i] = cfm.memdata;
-        }
-    }
-    return ret;
-}
-
-int aicwf_loft_result_apply_8800dc(struct rwnx_hw *rwnx_hw, rf_misc_ram_lite_t *loft_res)
-{
-    int ret = 0;
-    uint32_t cfg_base = 0x10164;
-    struct dbg_mem_read_cfm cfm;
-    uint32_t misc_ram_addr;
-    uint32_t ram_base_addr, ram_byte_cnt;
-    AICWFDBG(LOGINFO, "bit_mask[1]=%x\n", loft_res->bit_mask[1]);
-    if (loft_res->bit_mask[1] == 0) {
-        AICWFDBG(LOGERROR, "void loft_res, bypass it.\n");
-        return 0;
-    }
-    if (testmode == FW_RFTEST_MODE) {
-        cfg_base = RAM_LMAC_FW_ADDR + 0x0164;
-    }
-    if ((ret = rwnx_send_dbg_mem_read_req(rwnx_hw, cfg_base + 0x14, &cfm))) {
-        AICWFDBG(LOGERROR, "rf misc ram[0x%x] rd fail: %d\n", cfg_base + 0x14, ret);
-        return ret;
-    }
-    misc_ram_addr = cfm.memdata;
-    AICWFDBG(LOGINFO, "misc_ram_addr: %x\n", misc_ram_addr);
-    /* Copy loft_res on the Embedded side */
-    // bit_mask
-    AICWFDBG(LOGINFO, "bit_mask[0]=%x\n", loft_res->bit_mask[0]);
-    ram_base_addr = misc_ram_addr + offsetof(rf_misc_ram_t, bit_mask);
-    ram_byte_cnt = MEMBER_SIZE(rf_misc_ram_t, bit_mask) + MEMBER_SIZE(rf_misc_ram_t, reserved);
-    ret = rwnx_send_dbg_mem_block_write_req(rwnx_hw, ram_base_addr, ram_byte_cnt, (u32 *)&loft_res->bit_mask[0]);
-    if (ret) {
-        AICWFDBG(LOGERROR, "bit_mask wr fail: %x, ret:%d\r\n", ram_base_addr, ret);
-        return ret;
-    }
-    // loft_res
-    AICWFDBG(LOGINFO, "loft_res[0]=%x\n", loft_res->loft_res[0]);
-    ram_base_addr = misc_ram_addr + offsetof(rf_misc_ram_t, loft_res);
-    ram_byte_cnt = MEMBER_SIZE(rf_misc_ram_t, loft_res);
-    ret = rwnx_send_dbg_mem_block_write_req(rwnx_hw, ram_base_addr, ram_byte_cnt, (u32 *)&loft_res->loft_res[0]);
-    if (ret) {
-        AICWFDBG(LOGERROR, "loft_res wr fail: %x, ret:%d\r\n", ram_base_addr, ret);
-        return ret;
-    }
-    return ret;
-}
-#endif
 
 int	rwnx_plat_userconfig_load_8800dc(struct rwnx_hw *rwnx_hw){
     int size;
@@ -3167,44 +2153,6 @@ int	rwnx_plat_userconfig_load_8800dw(struct rwnx_hw *rwnx_hw){
 
 }
 
-#ifdef CONFIG_POWER_LIMIT
-extern char country_code[];
-
-int rwnx_plat_powerlimit_load_8800dcdw(struct rwnx_hw *rwnx_hw, uint16_t chip_id)
-{
-    int size;
-    u32 *dst = NULL;
-    char *filename;
-    if (chip_id == PRODUCT_ID_AIC8800DC) {
-        filename = FW_POWERLIMIT_NAME_8800DC;
-    } else if (chip_id == PRODUCT_ID_AIC8800DW) {
-        filename = FW_POWERLIMIT_NAME_8800DW;
-    } else {
-        AICWFDBG(LOGERROR, "invalid chip_id: %d\n", chip_id);
-        return 0;
-    }
-
-    AICWFDBG(LOGINFO, "powerlimit file path:%s \r\n", filename);
-
-    /* load file */
-    size = rwnx_request_firmware_common(rwnx_hw, &dst, filename);
-    if (size <= 0) {
-        AICWFDBG(LOGERROR, "wrong size of cfg file\n");
-        dst = NULL;
-        return 0;
-    }
-
-    /* Copy the file on the Embedded side */
-    AICWFDBG(LOGINFO, "### Load file done: %s, size=%d\n", filename, size);
-
-    rwnx_plat_powerlimit_parsing((char *)dst, size, country_code);
-
-    rwnx_release_firmware_common(&dst);
-
-    AICWFDBG(LOGINFO, "powerlimit download complete\n\n");
-    return 0;
-}
-#endif
 
 //Crystal provided by CPU (start)
 int set_bbpll_config(struct rwnx_hw *rwnx_hw){

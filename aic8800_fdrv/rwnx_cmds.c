@@ -20,11 +20,7 @@
 #include "rwnx_events.h"
 #include "aicwf_txrxif.h"
 #include "rwnx_wakelock.h"
-#ifdef AICWF_SDIO_SUPPORT
-#include "aicwf_sdio.h"
-#else
 #include "aicwf_usb.h"
-#endif
 /**
  *
  */
@@ -70,9 +66,6 @@ int cmd_mgr_queue_force_defer(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd
     bool defer_push = false;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
-#ifdef CREATE_TRACE_POINTS
-    trace_msg_send(cmd->id);
-#endif
     spin_lock_bh(&cmd_mgr->lock);
 
     if (cmd_mgr->state == RWNX_CMD_MGR_STATE_CRASHED) {
@@ -82,7 +75,6 @@ int cmd_mgr_queue_force_defer(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd
         return -EPIPE;
     }
 
-    #ifndef CONFIG_RWNX_FHOST
     if (!list_empty(&cmd_mgr->cmds)) {
         if (cmd_mgr->queue_sz == cmd_mgr->max_queue_sz) {
             printk(KERN_CRIT"Too many cmds (%d) already queued\n",
@@ -92,7 +84,6 @@ int cmd_mgr_queue_force_defer(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd
             return -ENOMEM;
         }
     }
-    #endif
 
     cmd->flags |= RWNX_CMD_FLAG_WAIT_PUSH;
     defer_push = true;
@@ -123,20 +114,12 @@ void rwnx_msg_free_(struct lmac_msg *msg);
 static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 {
 	int ret = 0;
-#ifdef AICWF_SDIO_SUPPORT
-    struct aic_sdio_dev *sdiodev = container_of(cmd_mgr, struct aic_sdio_dev, cmd_mgr);
-#endif
-#ifdef AICWF_USB_SUPPORT
 	
     struct aic_usb_dev *usbdev = container_of(cmd_mgr, struct aic_usb_dev, cmd_mgr);
-#endif
     bool defer_push = false;
     u8_l empty = 0;
 
     //RWNX_DBG(RWNX_FN_ENTRY_STR);
-#ifdef CREATE_TRACE_POINTS
-    trace_msg_send(cmd->id);
-#endif
     if(cmd->e2a_msg != NULL) {
         do {
 			spin_lock_bh(&cmd_mgr->lock);
@@ -168,7 +151,6 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 		}
 	}
 
-    #ifndef CONFIG_RWNX_FHOST
     if (!list_empty(&cmd_mgr->cmds)) {
         struct rwnx_cmd *last;
 
@@ -185,7 +167,6 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
             defer_push = true;
         }
     }
-    #endif
 
     if (cmd->flags & RWNX_CMD_FLAG_REQ_CFM)
         cmd->flags |= RWNX_CMD_FLAG_WAIT_CFM;
@@ -203,9 +184,7 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
     cmd_mgr->queue_sz++;
 
 	if(cmd->a2e_msg->id == ME_TRAFFIC_IND_REQ
-	#ifdef AICWF_ARP_OFFLOAD
 		|| cmd->a2e_msg->id == MM_SET_ARPOFFLOAD_REQ
-	#endif
 	) {
 		defer_push = true;
 		cmd->flags |= RWNX_CMD_FLAG_WAIT_PUSH;
@@ -217,11 +196,7 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 		spin_unlock_bh(&cmd_mgr->lock);
 		AICWFDBG(LOGTRACE, "queue:id=%x, param_len=%u\n",cmd->a2e_msg->id, cmd->a2e_msg->param_len);
 
-        #ifdef AICWF_SDIO_SUPPORT
-        aicwf_set_cmd_tx((void *)(sdiodev), cmd->a2e_msg, sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
-        #else
         aicwf_set_cmd_tx((void *)(usbdev), cmd->a2e_msg, sizeof(struct lmac_msg) + cmd->a2e_msg->param_len);
-        #endif
         //rwnx_ipc_msg_push(rwnx_hw, cmd, RWNX_CMD_A2EMSG_LEN(cmd->a2e_msg));
 
 		kfree(cmd->a2e_msg);
@@ -236,24 +211,9 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
 	}
 
     if (!(cmd->flags & RWNX_CMD_FLAG_NONBLOCK)) {
-        #ifdef CONFIG_RWNX_FHOST
-        if (wait_for_completion_killable(&cmd->complete)) {
-            cmd->result = -EINTR;
-            spin_lock_bh(&cmd_mgr->lock);
-            cmd_complete(cmd_mgr, cmd);
-            spin_unlock_bh(&cmd_mgr->lock);
-            /* TODO: kill the cmd at fw level */
-        }
-        #else
         unsigned long tout = msecs_to_jiffies(RWNX_80211_CMD_TIMEOUT_MS/*AIDEN workaround* cmd_mgr->queue_sz*/);
         if (!wait_for_completion_killable_timeout(&cmd->complete, tout)) {
             printk(KERN_CRIT"%s cmd timed-out cmd_mgr->queue_sz:%d\n", __func__,cmd_mgr->queue_sz);
-        #ifdef AICWF_SDIO_SUPPORT
-            ret = aicwf_sdio_writeb(sdiodev, SDIOWIFI_WAKEUP_REG, 2);
-            if (ret < 0) {
-                sdio_err("reg:%d write failed!\n", SDIOWIFI_WAKEUP_REG);
-            }
-        #endif
 
             cmd_dump(cmd);
             spin_lock_bh(&cmd_mgr->lock);
@@ -278,7 +238,6 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
             if(!list_empty(&cmd_mgr->cmds) && usbdev->state == USB_UP_ST)
                 WAKE_CMD_WORK(cmd_mgr);
 		}
-        #endif
     } else {
         cmd->result = 0;
     }
@@ -349,21 +308,12 @@ void cmd_mgr_task_process(struct work_struct *work)
             break;
 
         if (next) {
- 	    #ifdef AICWF_SDIO_SUPPORT
-            struct aic_sdio_dev *sdiodev = container_of(cmd_mgr, struct aic_sdio_dev, cmd_mgr);
-	    #endif
-	    #ifdef AICWF_USB_SUPPORT
     	    struct aic_usb_dev *usbdev = container_of(cmd_mgr, struct aic_usb_dev, cmd_mgr);
-	    #endif
             next->flags &= ~RWNX_CMD_FLAG_WAIT_PUSH;
 
             //printk("cmd_process, cmd->id=%d, tkn=%d\r\n",next->reqid, next->tkn);
             //rwnx_ipc_msg_push(rwnx_hw, next, RWNX_CMD_A2EMSG_LEN(next->a2e_msg));
-#ifdef AICWF_SDIO_SUPPORT
-            aicwf_set_cmd_tx((void *)(sdiodev), next->a2e_msg, sizeof(struct lmac_msg) + next->a2e_msg->param_len);
-#else
             aicwf_set_cmd_tx((void *)(usbdev), next->a2e_msg, sizeof(struct lmac_msg) + next->a2e_msg->param_len);
-#endif
             kfree(next->a2e_msg);
 
             tout = msecs_to_jiffies(RWNX_80211_CMD_TIMEOUT_MS * cmd_mgr->queue_sz);
@@ -403,13 +353,9 @@ static int cmd_mgr_run_callback(struct rwnx_hw *rwnx_hw, struct rwnx_cmd *cmd,
         return 0;
     }
     //RWNX_DBG(RWNX_FN_ENTRY_STR);
-#ifndef CONFIG_DEBUG_ATOMIC_SLEEP
 	//spin_lock_bh(&rwnx_hw->cb_lock);
-#endif
     res = cb(rwnx_hw, cmd, msg);
-#ifndef CONFIG_DEBUG_ATOMIC_SLEEP
 	//spin_unlock_bh(&rwnx_hw->cb_lock);
-#endif
 
     return res;
 }
@@ -421,21 +367,12 @@ static int cmd_mgr_run_callback(struct rwnx_hw *rwnx_hw, struct rwnx_cmd *cmd,
 static int cmd_mgr_msgind(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd_e2amsg *msg,
                           msg_cb_fct cb)
 {
-#ifdef AICWF_SDIO_SUPPORT
-    struct aic_sdio_dev *sdiodev = container_of(cmd_mgr, struct aic_sdio_dev, cmd_mgr);
-    struct rwnx_hw *rwnx_hw = sdiodev->rwnx_hw;
-#endif
-#ifdef AICWF_USB_SUPPORT
     struct aic_usb_dev *usbdev = container_of(cmd_mgr, struct aic_usb_dev, cmd_mgr);
     struct rwnx_hw *rwnx_hw = usbdev->rwnx_hw;
-#endif
     struct rwnx_cmd *cmd, *pos;
     bool found = false;
 
    // RWNX_DBG(RWNX_FN_ENTRY_STR);
-#ifdef CREATE_TRACE_POINTS
-    trace_msg_recv(msg->id);
-#endif
     AICWFDBG(LOGTRACE, "%s cmd->id=%d\n", __func__, msg->id);
     spin_lock_bh(&cmd_mgr->lock);
     list_for_each_entry_safe(cmd, pos, &cmd_mgr->cmds, list) {
@@ -543,10 +480,6 @@ void aicwf_set_cmd_tx(void *dev, struct lmac_msg *msg, uint len)
 {
     u8 *buffer = NULL;
     u16 index = 0;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *sdiodev = (struct aic_sdio_dev *)dev;
-    struct aicwf_bus *bus = sdiodev->bus_if;
-#else
 	struct aic_usb_dev *usbdev = (struct aic_usb_dev *)dev;
 	struct aicwf_bus *bus = NULL;
     if (!usbdev->state) {
@@ -554,7 +487,6 @@ void aicwf_set_cmd_tx(void *dev, struct lmac_msg *msg, uint len)
         return;
     }
 	bus = usbdev->bus_if;
-#endif
     buffer = bus->cmd_buf;
 
     memset(buffer, 0, CMD_BUF_MAX);

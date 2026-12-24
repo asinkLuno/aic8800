@@ -15,9 +15,6 @@
 
 #include "rwnx_defs.h"
 
-#ifdef RF_WRITE_FILE
-#define	FW_RF_CALIB_FILE "aic_rf_calib.bin"
-#endif
 
 
 int rwnx_send_reset(struct rwnx_hw *rwnx_hw);
@@ -54,23 +51,18 @@ int rwnx_send_tdls_cancel_chan_switch_req(struct rwnx_hw *rwnx_hw,
                                           struct rwnx_sta *rwnx_sta,
                                           struct tdls_cancel_chan_switch_cfm *cfm);
 
-#ifdef CONFIG_RWNX_P2P_DEBUGFS
 int rwnx_send_p2p_oppps_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
                             u8 ctw, struct mm_set_p2p_oppps_cfm *cfm);
 int rwnx_send_p2p_noa_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
                           int count, int interval, int duration,
                           bool dyn_noa, struct mm_set_p2p_noa_cfm *cfm);
-#endif /* CONFIG_RWNX_P2P_DEBUGFS */
 
-#ifdef AICWF_ARP_OFFLOAD
 int rwnx_send_arpoffload_en_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
                           u32_l ipaddr,  u8_l enable);
-#endif
 int rwnx_send_rf_config_req(struct rwnx_hw *rwnx_hw, u8_l ofst, u8_l sel, u8_l *tbl, u16_l len);
 int rwnx_send_rf_calib_req(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_cfm *cfm);
 int rwnx_send_get_macaddr_req(struct rwnx_hw *rwnx_hw, struct mm_get_mac_addr_cfm *cfm);
 
-#ifdef CONFIG_RWNX_FULLMAC
 int rwnx_send_me_config_req(struct rwnx_hw *rwnx_hw);
 int rwnx_send_me_chan_config_req(struct rwnx_hw *rwnx_hw, char *ccode);
 int rwnx_send_me_set_control_port_req(struct rwnx_hw *rwnx_hw, bool opened,
@@ -129,17 +121,7 @@ void rwnx_send_mesh_path_create_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vi
 int rwnx_send_mesh_path_update_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vif, const u8 *tgt_addr,
                                    const u8 *p_nhop_addr, struct mesh_path_update_cfm *cfm);
 void rwnx_send_mesh_proxy_add_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vif, u8 *ext_addr);
-#endif /* CONFIG_RWNX_FULLMAC */
 
-#ifdef CONFIG_RWNX_BFMER
-#ifdef CONFIG_RWNX_FULLMAC
-void rwnx_send_bfmer_enable(struct rwnx_hw *rwnx_hw, struct rwnx_sta *rwnx_sta,
-                            const struct ieee80211_vht_cap *vht_cap);
-#endif /* CONFIG_RWNX_FULLMAC */
-#ifdef CONFIG_RWNX_MUMIMO_TX
-int rwnx_send_mu_group_update_req(struct rwnx_hw *rwnx_hw, struct rwnx_sta *rwnx_sta);
-#endif /* CONFIG_RWNX_MUMIMO_TX */
-#endif /* CONFIG_RWNX_BFMER */
 
 /* Debug messages */
 int rwnx_send_dbg_trigger_req(struct rwnx_hw *rwnx_hw, char *msg);
@@ -150,9 +132,7 @@ int rwnx_send_dbg_mem_write_req(struct rwnx_hw *rwnx_hw, u32 mem_addr,
 int rwnx_send_dbg_mem_mask_write_req(struct rwnx_hw *rwnx_hw, u32 mem_addr,
                                      u32 mem_mask, u32 mem_data);
 int rwnx_send_dbg_set_mod_filter_req(struct rwnx_hw *rwnx_hw, u32 filter);
-#ifdef CONFIG_RFTEST
 int rwnx_send_rftest_req(struct rwnx_hw *rwnx_hw, u32_l cmd, u32_l argc, u8_l *argv, struct dbg_rftest_cmd_cfm *cfm);
-#endif
 int rwnx_send_dbg_set_sev_filter_req(struct rwnx_hw *rwnx_hw, u32 filter);
 int rwnx_send_dbg_get_sys_stat_req(struct rwnx_hw *rwnx_hw,
                                    struct dbg_get_sys_stat_cfm *cfm);
@@ -189,13 +169,6 @@ int rwnx_send_txpwr_lvl_req(struct rwnx_hw *rwnx_hw);
 int rwnx_send_txpwr_lvl_v3_req(struct rwnx_hw *rwnx_hw);
 int rwnx_send_txpwr_lvl_v4_req(struct rwnx_hw *rwnx_hw);
 int rwnx_send_txpwr_lvl_adj_req(struct rwnx_hw *rwnx_hw);
-#ifdef CONFIG_WOWLAN
-int rwnx_send_set_pkt_filter_req(struct rwnx_hw *rwnx_hw, u8_l *param);
-int rwnx_send_dummy_reboot(struct rwnx_hw *rwnx_hw);
-#endif
-#ifdef CONFIG_DYNAMIC_PERPWR
-int rwnx_send_txpwr_per_sta_req(struct rwnx_hw *rwnx_hw, struct rwnx_sta *sta);
-#endif
 
 
 //#ifdef CONFIG_USB_BT

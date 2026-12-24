@@ -289,33 +289,6 @@ int rwnx_mu_group_create_one(struct rwnx_mu_info *mu, int nb_user,
         return 0;
     }
 
-#if CONFIG_USER_MAX > 2
-    if (group_avail) {
-        /* check if we can complete a group */
-        struct rwnx_sta *users2[CONFIG_USER_MAX];
-        int nb_user2;
-
-        group_for_each(group_id, group_avail) {
-            group = rwnx_mu_group_from_id(mu, group_id);
-            if (group->user_cnt == CONFIG_USER_MAX)
-                continue;
-
-            nb_user2 = 0;
-            for (i = 0; i < nb_user ; i++) {
-                if (!(users[i]->group_info.map & BIT_ULL(group_id))) {
-                    users2[nb_user2] = users[i];
-                    nb_user2++;
-                }
-            }
-
-            if ((group->user_cnt + nb_user2) <= CONFIG_USER_MAX) {
-                rwnx_mu_group_add_users(mu, group, nb_user2, users2);
-                rwnx_mu_group_move_head(&mu->active_groups, &group->list);
-                return 0;
-            }
-        }
-    }
-#endif /* CONFIG_USER_MAX > 2*/
 
     /* create a new group */
     group = list_last_entry(&mu->active_groups, struct rwnx_mu_group, list);
@@ -585,11 +558,7 @@ void rwnx_mu_group_sta_select(struct rwnx_hw *rwnx_hw)
         if (RWNX_VIF_TYPE(vif) != NL80211_IFTYPE_AP)
             continue;
 
-#ifdef CONFIG_RWNX_FULLMAC
         head = &vif->ap.sta_list;
-#else
-        head = &vif->stations;
-#endif /* CONFIG_RWNX_FULLMAC */
 
         memset(nb_users, 0, sizeof(nb_users));
         memset(traffic, 0, sizeof(traffic));

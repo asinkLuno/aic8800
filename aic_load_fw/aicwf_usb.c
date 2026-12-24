@@ -112,13 +112,11 @@ static void aicwf_usb_tx_complete(struct urb *urb)
         skb = usb_buf->skb;
         dev_kfree_skb_any(skb);
     }
-    #if !defined CONFIG_USB_NO_TRANS_DMA_MAP
     else {
         u8 *buf;
         buf = (u8 *)usb_buf->skb;
         kfree(buf);
     }
-    #endif
     usb_buf->skb = NULL;
 
     aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_free_list, usb_buf,
@@ -398,7 +396,6 @@ static int aicwf_usb_bus_txmsg(struct device *dev, u8 *buf, u32 len)
 
     usb_dev->msg_finished = false;
 
-#ifdef CONFIG_USB_MSG_EP
 		if (usb_dev->msg_out_pipe && usb_dev->use_msg_ep == 1) {
 			usb_fill_bulk_urb(usb_dev->msg_out_urb,
 				usb_dev->udev,
@@ -410,16 +407,6 @@ static int aicwf_usb_bus_txmsg(struct device *dev, u8 *buf, u32 len)
 				usb_dev->bulk_out_pipe,
 				buf, len, (usb_complete_t) aicwf_usb_send_msg_complete, usb_dev);
 		}
-#else
-    usb_fill_bulk_urb(usb_dev->msg_out_urb,
-        usb_dev->udev,
-        usb_dev->bulk_out_pipe,
-        buf, len, (usb_complete_t) aicwf_usb_send_msg_complete, usb_dev);
-#endif
-    #if defined CONFIG_USB_NO_TRANS_DMA_MAP
-    usb_dev->msg_out_urb->transfer_dma = usb_dev->cmd_dma_trans_addr;
-    usb_dev->msg_out_urb->transfer_flags |= URB_NO_TRANSFER_DMA_MAP;
-    #endif
     usb_dev->msg_out_urb->transfer_flags |= URB_ZERO_PACKET;
 
     ret = usb_submit_urb(usb_dev->msg_out_urb, GFP_ATOMIC);
@@ -482,11 +469,6 @@ static int aicwf_usb_alloc_rx_urb(struct aic_usb_dev *usb_dev)
             usb_err("could not allocate rx data urb\n");
             goto err;
         }
-        #if defined CONFIG_USB_NO_TRANS_DMA_MAP
-        // dma buf unused
-        usb_buf->data_buf = NULL;
-        usb_buf->data_dma_trans_addr = 0x0;
-        #endif
         list_add_tail(&usb_buf->list, &usb_dev->rx_free_list);
     }
     return 0;
@@ -509,11 +491,6 @@ static int aicwf_usb_alloc_tx_urb(struct aic_usb_dev *usb_dev)
             usb_err("could not allocate tx data urb\n");
             goto err;
         }
-        #if defined CONFIG_USB_NO_TRANS_DMA_MAP
-        // dma buf unused
-        usb_buf->data_buf = NULL;
-        usb_buf->data_dma_trans_addr = 0x0;
-        #endif
         list_add_tail(&usb_buf->list, &usb_dev->tx_free_list);
         (usb_dev->tx_free_count)++;
     }
@@ -576,10 +553,6 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
         usb_buf->cfm = false;
     usb_fill_bulk_urb(usb_buf->urb, usb_dev->udev, usb_dev->bulk_out_pipe,
                 buf, buf_len, aicwf_usb_tx_complete, usb_buf);
-    #if defined CONFIG_USB_NO_TRANS_DMA_MAP
-    usb_buf->urb->transfer_dma = usb_buf->data_dma_trans_addr;
-    usb_buf->urb->transfer_flags |= URB_NO_TRANSFER_DMA_MAP;
-    #endif
     usb_buf->urb->transfer_flags |= URB_ZERO_PACKET;
 
     aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_post_list, usb_buf,
@@ -728,9 +701,7 @@ static int aicwf_parse_usb(struct aic_usb_dev *usb_dev, struct usb_interface *in
 
     usb_dev->bulk_in_pipe = 0;
     usb_dev->bulk_out_pipe = 0;
-#ifdef CONFIG_USB_MSG_EP
 	usb_dev->msg_out_pipe = 0;
-#endif
 
 
     host_interface = &interface->altsetting[0];
@@ -788,11 +759,9 @@ static int aicwf_parse_usb(struct aic_usb_dev *usb_dev, struct usb_interface *in
             {
                 usb_dev->bulk_out_pipe = usb_sndbulkpipe(usb, endpoint_num);
             }
-#ifdef CONFIG_USB_MSG_EP
              else if (!usb_dev->msg_out_pipe) {
                 usb_dev->msg_out_pipe = usb_sndbulkpipe(usb, endpoint_num);
             }
-#endif
         }
     }
 
@@ -807,7 +776,6 @@ static int aicwf_parse_usb(struct aic_usb_dev *usb_dev, struct usb_interface *in
         goto exit;
     }
 
-#ifdef CONFIG_USB_MSG_EP
 	if ( usb_dev->msg_out_pipe != 0 &&
         (usb_dev->chipid == PRODUCT_ID_AIC8801 ||
         usb_dev->chipid == PRODUCT_ID_AIC8800D81||
@@ -819,7 +787,6 @@ static int aicwf_parse_usb(struct aic_usb_dev *usb_dev, struct usb_interface *in
 		usb_dev->use_msg_ep = 0;
 	}
 
-#endif
 
     printk("Aic %s speed USB device detected\n", 
             (usb->speed == USB_SPEED_SUPER) ? "super" :
@@ -850,11 +817,7 @@ u32 adaptivity_patch_tbl[][2] = {
 u32 patch_tbl[][2] ={
 {0x0044, 0x00000002}, //hosttype
 {0x0048, 0x00000060},
-#ifdef CONFIG_USB_MSG_EP
 {0x004c, 0x00040050},
-#else
-{0x004c, 0x00000052},
-#endif
 {0x0050, 0x00000000}, //ipc base
 {0x0054, 0x00190000}, //buf base
 {0x0058, 0x00190140}, //desc base
@@ -872,30 +835,13 @@ u32 patch_tbl[][2] ={
 {0x0088, 0x001dfc00},
 {0x00A8, 0x8D080103},//dm 8D08
 {0x00D0, 0x00010103},//aon sram
-#ifdef CONFIG_USB_MSG_EP
 {0x00D4, 0x0404087C},
-#else
-{0x00D4, 0x0000087C},
-#endif
 {0x00D8, 0x001C0000},//bt base
 {0x00DC, 0x00008000},//bt size
 {0x00E0, 0x04020A08},
 {0x00E4, 0x00000001},
-#ifdef CONFIG_USB_MSG_EP
 {0x00FC, 0x00000302},//rx msg fc pkt cnt
-#endif
 {0x0100, 0x0000000F}, //usb_reboot_additional_delay
-#if !defined(CONFIG_LINK_DET_5G)
-{0x0104, 0x00000000}, //link_det_5g
-#endif
-#ifdef CONFIG_USB_SUSPEND_REBOOT_TIME
-{0x0110, 0x03e80001}//reboot time when usb suspend,0001 enables reboot on suspend, default 0x3e8 = 1000ms reboot
-#else
-#ifdef CONFIG_SUPPORT_USB_SUSP
-//USB SUSP keep working 0x0100:enable 0x0000:disable
-{0x0110, 0x00000100}
-#endif
-#endif
 };
 
 
@@ -1220,13 +1166,6 @@ int aicfw_download_fw_8800(struct aic_usb_dev *usb_dev){
 	int i = 0;
     const u32 fw_addr = RAM_FW_ADDR;
     
-#ifdef CONFIG_M2D_OTA_AUTO_SUPPORT
-        if(testmode == FW_M2D_OTA_MODE){
-            rwnx_plat_m2d_flash_ota_android(usb_dev,FW_M2D_OTA_NAME);
-        }else if(testmode == FW_NORMAL_MODE) {
-            rwnx_plat_m2d_flash_ota_check(usb_dev,FW_M2D_OTA_NAME);
-        }
-#endif
         if(testmode == FW_TEST_MODE){
             if (rwnx_plat_bin_fw_upload_android(usb_dev, RAM_FW_ADDR, FW_RF_BASE_NAME)) {
                 return -1;

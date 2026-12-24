@@ -6,11 +6,7 @@
 #define USB_DEVICE_ID_AIC_8800D89X2       0x8D99
 #define USB_DEVICE_ID_AIC_8800D40X2       0x8D92
 
-#ifdef CONFIG_FOR_IPCAM
-#define FW_BASE_NAME_8800D80X2                "fmacfw_8800d80x2_ipc.bin"
-#else
 #define FW_BASE_NAME_8800D80X2                "fmacfw_8800d80x2.bin"
-#endif
 #define FW_RF_BASE_NAME_8800D80X2             "lmacfw_rf_8800d80x2.bin"
 
 #define FW_PATCH_BASE_NAME_8800D80X2_U03      "fw_patch_8800d80x2_u03.bin"

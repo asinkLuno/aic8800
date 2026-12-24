@@ -17,7 +17,6 @@
 
 #include "aicbluetooth_cmds.h"
 
-#ifdef AICWF_USB_SUPPORT
 
 /* USB Device ID */
 #define USB_VENDOR_ID_AIC               0xA69C
@@ -52,7 +51,6 @@ enum AICWF_IC{
 #define AICWF_USB_TX_HIGH_WATER         (AICWF_USB_TX_LOW_WATER*3)
 #define AICWF_USB_MAX_PKT_SIZE          (2048)
 
-#ifdef CONFIG_RFTEST
 #define FW_RF_PATCH_BASE_NAME           "fw_patch.bin"
 #define FW_RF_ADID_BASE_NAME            "fw_adid.bin"
 #define FW_RF_BASE_NAME                 "fmacfw_rf.bin"
@@ -72,11 +70,6 @@ enum AICWF_IC{
 #define FW_PATCH_BASE_NAME_U03          "fw_patch_u03.bin"
 #define FW_ADID_BASE_NAME_U03           "fw_adid_u03.bin"
 
-#else
-#define FW_PATCH_BASE_NAME              "fw_patch.bin"
-#define FW_ADID_BASE_NAME               "fw_adid.bin"
-#define FW_BASE_NAME                    "fmacfw.bin"
-#endif
 
 #define FW_PATCH_TABLE_NAME             "fw_patch_table.bin"
 #define FW_PATCH_TABLE_NAME_U03         "fw_patch_table_u03.bin"
@@ -169,10 +162,6 @@ struct aicwf_usb_buf {
     struct aic_usb_dev *usbdev;
     struct urb *urb;
     struct sk_buff *skb;
-    #ifdef CONFIG_USB_NO_TRANS_DMA_MAP
-    u8 *data_buf;
-    dma_addr_t data_dma_trans_addr;
-    #endif
     bool cfm;
 };
 
@@ -198,10 +187,8 @@ struct aic_usb_dev {
 
     uint bulk_in_pipe;
     uint bulk_out_pipe;
-#ifdef CONFIG_USB_MSG_EP
 	uint msg_out_pipe;
 	uint use_msg_ep;
-#endif
 
     int tx_free_count;
     int tx_post_count;
@@ -213,9 +200,6 @@ struct aic_usb_dev {
     wait_queue_head_t msg_wait;
     ulong msg_busy;
     struct urb *msg_out_urb;
-    #ifdef CONFIG_USB_NO_TRANS_DMA_MAP
-    dma_addr_t cmd_dma_trans_addr;
-    #endif
     
     u16 chipid;
     bool tbusy;
@@ -230,5 +214,4 @@ int usb_bustx_thread(void *data);
 int usb_busrx_thread(void *data);
 int aicwf_process_rxframes(struct aicwf_rx_priv *rx_priv);
 
-#endif /* AICWF_USB_SUPPORT */
 #endif /* _AICWF_USB_H_       */

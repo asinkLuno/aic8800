@@ -17,15 +17,6 @@
 #include "rwnx_platform.h"
 #include "rwnx_msg_tx.h"
 
-#ifdef CONFIG_GPIO_WAKEUP
-#ifdef CONFIG_PLATFORM_ROCKCHIP
-#include <linux/rfkill-wlan.h>
-#endif
-static int wakeup_enable;
-static u32 hostwake_irq_num;
-atomic_t irq_count;
-spinlock_t irq_lock;
-#endif
 
 #include <linux/semaphore.h>
 extern struct semaphore aicwf_deinit_sem;
@@ -33,7 +24,6 @@ extern atomic_t aicwf_deinit_atomic;
 #define SEM_TIMOUT 2000
 
 
-#ifdef CONFIG_TXRX_THREAD_PRIO
 
 #include "uapi/linux/sched/types.h"
 
@@ -41,13 +31,8 @@ int bustx_thread_prio = 1;
 module_param(bustx_thread_prio, int, 0);
 int busrx_thread_prio = 1;
 module_param(busrx_thread_prio, int, 0);
-#endif
 
-#ifdef CONFIG_USB_RX_AGGR
-bool aicwf_usb_rx_aggr = true;
-#else
 bool aicwf_usb_rx_aggr = false;
-#endif
 atomic_t rx_urb_cnt;
 bool rx_urb_sched = false;
 u32 aicwf_usb_max_pkt_size = AICWF_USB_MAX_PKT_SIZE;
@@ -122,7 +107,6 @@ static void aicwf_usb_rx_buf_put(struct aic_usb_dev *usb_dev, struct aicwf_usb_b
     spin_unlock_irqrestore(&usb_dev->rx_free_lock, flags);
 }
 
-#ifdef CONFIG_USB_MSG_IN_EP
 static struct aicwf_usb_buf *aicwf_usb_msg_rx_buf_get(struct aic_usb_dev *usb_dev)
 {
     unsigned long flags;
@@ -147,7 +131,6 @@ static void aicwf_usb_msg_rx_buf_put(struct aic_usb_dev *usb_dev, struct aicwf_u
     list_add_tail(&usb_buf->list, &usb_dev->msg_rx_free_list);
     spin_unlock_irqrestore(&usb_dev->msg_rx_free_lock, flags);
 }
-#endif
 
 void rwnx_stop_sta_all_queues(struct rwnx_sta *sta, struct rwnx_hw *rwnx_hw)
 {
@@ -171,36 +154,6 @@ void rwnx_wake_sta_all_queues(struct rwnx_sta *sta, struct rwnx_hw *rwnx_hw)
 
 static void usb_txc_sta_flowctrl(struct aicwf_usb_buf *usb_buf, struct aic_usb_dev *usb_dev)
 {
-#ifdef CONFIG_PER_STA_FC
-    unsigned long flags;
-	struct rwnx_sta *sta;
-	struct txdesc_api *hostdesc;
-	u8 sta_idx;
-	if(usb_buf->cfm)
-		hostdesc = (struct txdesc_api *)((u8 *)usb_buf->skb + 4);
-	else
-		hostdesc = (struct txdesc_api *)((u8 *)usb_buf->skb->data + 4);
-	//printk("txcpl: sta %d\n", hostdesc->host.staid);
-	sta_idx = hostdesc->host.staid;
-	if(sta_idx < NX_REMOTE_STA_MAX && !(hostdesc->host.flags & TXU_CNTRL_MGMT)) {
-		struct rwnx_vif *vif = NULL;
-		sta = &usb_dev->rwnx_hw->sta_table[sta_idx];
-		vif = usb_dev->rwnx_hw->vif_table[sta->vif_idx];
-		spin_lock_irqsave(&usb_dev->tx_flow_lock, flags);
-		atomic_dec(&usb_dev->rwnx_hw->sta_flowctrl[sta_idx].tx_pending_cnt);
-		//printk("sta:%d, pending:%d, flowctrl=%d\n", sta->sta_idx, sta->tx_pending_cnt, sta->flowctrl);
-		if(RWNX_VIF_TYPE(vif) == NL80211_IFTYPE_AP) {
-			if(atomic_read(&usb_dev->rwnx_hw->sta_flowctrl[sta_idx].tx_pending_cnt) < AICWF_USB_FC_PERSTA_LOW_WATER &&
-							usb_dev->rwnx_hw->sta_flowctrl[sta_idx].flowctrl) {
-				//AICWFDBG(LOGDEBUG, "sta 0x%x:0x%x, %d pending %d, wake\n", sta->mac_addr[4], sta->mac_addr[5], sta->sta_idx, atomic_read(&usb_dev->rwnx_hw->sta_flowctrl[sta_idx].tx_pending_cnt));
-				if(!usb_dev->tbusy)
-					rwnx_wake_sta_all_queues(sta, usb_dev->rwnx_hw);
-				usb_dev->rwnx_hw->sta_flowctrl[sta_idx].flowctrl = 0;
-			}
-		}
-		spin_unlock_irqrestore(&usb_dev->tx_flow_lock, flags);
-	}
-#endif
 }
 
 static void aicwf_usb_tx_complete(struct urb *urb)
@@ -208,35 +161,24 @@ static void aicwf_usb_tx_complete(struct urb *urb)
     unsigned long flags;
     struct aicwf_usb_buf *usb_buf = (struct aicwf_usb_buf *) urb->context;
     struct aic_usb_dev *usb_dev = usb_buf->usbdev;
-    #ifndef CONFIG_USB_TX_AGGR
     struct sk_buff *skb;
-    #endif
 
 	usb_txc_sta_flowctrl(usb_buf, usb_dev);
 
-#ifdef CONFIG_USB_ALIGN_DATA
 	if(usb_buf->usb_align_data) {
 		kfree(usb_buf->usb_align_data);
         usb_buf->usb_align_data = NULL;
 	}
-#endif
-#ifndef CONFIG_USB_TX_AGGR
     if (usb_buf->cfm == false) {
         skb = usb_buf->skb;
         dev_kfree_skb_any(skb);
     }
-    #if !defined CONFIG_USB_NO_TRANS_DMA_MAP
     else {
         u8 *buf;
         buf = (u8 *)usb_buf->skb;
         kfree(buf);
     }
-    #endif
     usb_buf->skb = NULL;
-#else
-    AICWFDBG(LOGDEBUG,"tx com %d\n", usb_buf->aggr_cnt);
-    usb_buf->aggr_cnt = 0;
-#endif//CONFIG_USB_TX_AGGR
     aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_free_list, usb_buf,
                     &usb_dev->tx_free_count, &usb_dev->tx_free_lock);
 
@@ -252,7 +194,6 @@ static void aicwf_usb_tx_complete(struct urb *urb)
 
 void aicwf_usb_rx_submit_all_urb_(struct aic_usb_dev *usb_dev);
 
-#ifdef CONFIG_PREALLOC_RX_SKB
 static void aicwf_usb_rx_complete(struct urb *urb)
 {
     struct aicwf_usb_buf *usb_buf = (struct aicwf_usb_buf *) urb->context;
@@ -339,230 +280,7 @@ static void aicwf_usb_rx_complete(struct urb *urb)
     }
 }
 
-#else
-static void aicwf_usb_rx_complete(struct urb *urb)
-{
-    struct aicwf_usb_buf *usb_buf = (struct aicwf_usb_buf *) urb->context;
-    struct aic_usb_dev *usb_dev = usb_buf->usbdev;
-    struct aicwf_rx_priv* rx_priv = usb_dev->rx_priv;
-    struct sk_buff *skb = NULL;
-    unsigned long flags = 0;
 
-    skb = usb_buf->skb;
-    usb_buf->skb = NULL;
-
-	atomic_dec(&rx_urb_cnt);
-	if(atomic_read(&rx_urb_cnt) < 10){
-		AICWFDBG(LOGDEBUG, "%s %d \r\n", __func__, atomic_read(&rx_urb_cnt));
-		//printk("%s %d \r\n", __func__, atomic_read(&rx_urb_cnt));
-	}
-
-	if(!usb_dev->rwnx_hw){
-		aicwf_dev_skb_free(skb);
-        aicwf_usb_rx_buf_put(usb_dev, usb_buf);
-		AICWFDBG(LOGERROR, "usb_dev->rwnx_hw is not ready \r\n");
-		return;
-	}
-
-    if (urb->actual_length > urb->transfer_buffer_length) {
-        usb_err("urb_rx len error %u/%u\n", urb->actual_length, urb->transfer_buffer_length);
-        aicwf_dev_skb_free(skb);
-        aicwf_usb_rx_buf_put(usb_dev, usb_buf);
-        aicwf_usb_rx_submit_all_urb_(usb_dev);
-        return;
-    }
-
-    if (urb->status != 0 || !urb->actual_length) {
-        aicwf_dev_skb_free(skb);
-        aicwf_usb_rx_buf_put(usb_dev, usb_buf);
-		if(urb->status < 0){
-			AICWFDBG(LOGDEBUG, "%s urb->status:%d \r\n", __func__, urb->status);
-
-			if(g_rwnx_plat->wait_disconnect_cb == false){
-				g_rwnx_plat->wait_disconnect_cb = true;
-				if(atomic_read(&aicwf_deinit_atomic) > 0){
-					atomic_set(&aicwf_deinit_atomic, 0);
-					down(&aicwf_deinit_sem);
-					AICWFDBG(LOGINFO, "%s need to wait for disconnect callback \r\n", __func__);
-				}else{
-					g_rwnx_plat->wait_disconnect_cb = false;
-				}
-			}
-
-			return;
-		}else{
-			//schedule_work(&usb_dev->rx_urb_work);
-			aicwf_usb_rx_submit_all_urb_(usb_dev);
-        	return;
-		}
-    }
-
-
-    if (usb_dev->state == USB_UP_ST) {
-
-        skb_put(skb, urb->actual_length);
-
-        if (aicwf_usb_rx_aggr) {
-            skb->len = urb->actual_length;
-        } else {
-#ifdef CONFIG_USB_RX_REASSEMBLE
-            bool pkt_check = false;
-            if (rx_priv->rx_reassemble_skb) {
-                u32 frag_len = skb->len;
-                struct sk_buff *reassemble_skb = rx_priv->rx_reassemble_skb;
-                bool reassemble_valid = false;
-                bool reassemble_done = false;
-                if ((rx_priv->rx_reassemble_cur_frags + 1) == rx_priv->rx_reassemble_total_frags) {
-                    if ((rx_priv->rx_reassemble_cur_len + frag_len) == rx_priv->rx_reassemble_total_len) {
-                        reassemble_valid = true;
-                        reassemble_done = true;
-                    }
-                } else {
-                    if (frag_len == aicwf_usb_max_pkt_size) {
-                        reassemble_valid = true;
-                    }
-                }
-
-                if (reassemble_valid) {
-                    memcpy((reassemble_skb->data + reassemble_skb->len), skb->data, frag_len);
-                    skb_put(reassemble_skb, skb->len);
-                    rx_priv->rx_reassemble_cur_len += frag_len;
-                    rx_priv->rx_reassemble_cur_frags++;
-                    aicwf_dev_skb_free(skb);
-                    if (reassemble_done) {
-                        skb = reassemble_skb;
-                        rx_priv->rx_reassemble_skb = NULL;
-                        rx_priv->rx_reassemble_total_len = 0;
-                        rx_priv->rx_reassemble_cur_len = 0;
-                        rx_priv->rx_reassemble_total_frags = 0;
-                        rx_priv->rx_reassemble_cur_frags = 0;
-                    } else {
-                        aicwf_usb_rx_buf_put(usb_dev, usb_buf);
-                        aicwf_usb_rx_submit_all_urb_(usb_dev);
-                        return;
-                    }
-                } else {
-                    usb_err("invalid frag pkt, len=%u/%u/%u, frags=%u/%u\n", frag_len,
-                        rx_priv->rx_reassemble_cur_len, rx_priv->rx_reassemble_cur_len,
-                        rx_priv->rx_reassemble_cur_frags, rx_priv->rx_reassemble_total_frags);
-                    aicwf_dev_skb_free(reassemble_skb);
-                    rx_priv->rx_reassemble_skb = NULL;
-                    rx_priv->rx_reassemble_total_len = 0;
-                    rx_priv->rx_reassemble_cur_len = 0;
-                    rx_priv->rx_reassemble_total_frags = 0;
-                    rx_priv->rx_reassemble_cur_frags = 0;
-                    pkt_check = true;
-                }
-            } else {
-                pkt_check = true;
-            }
-
-            if (pkt_check) {
-                bool pkt_drop = false;
-                u8 type = skb->data[2];
-                u32 pkt_len = skb->data[0] | (skb->data[1] << 8);
-                if ((type & USB_TYPE_CFG) != USB_TYPE_CFG) {
-                    u32 pkt_total_len = pkt_len + RX_HWHRD_LEN;
-                    if ((pkt_total_len > aicwf_usb_max_pkt_size) && (skb->len == aicwf_usb_max_pkt_size)) {
-                        AICWFDBG(LOGINFO, "reassemble pkt, len=%u\n", pkt_total_len);
-                        struct sk_buff *reassemble_skb = __dev_alloc_skb(pkt_total_len, GFP_ATOMIC/*GFP_KERNEL*/);
-                        if (reassemble_skb) {
-                            memcpy(reassemble_skb->data, skb->data, skb->len);
-                            skb_put(reassemble_skb, skb->len);
-                            rx_priv->rx_reassemble_skb = reassemble_skb;
-                            rx_priv->rx_reassemble_total_len = pkt_total_len;
-                            rx_priv->rx_reassemble_cur_len = skb->len;
-                            rx_priv->rx_reassemble_total_frags = ALIGN(pkt_total_len, aicwf_usb_max_pkt_size) / aicwf_usb_max_pkt_size;
-                            rx_priv->rx_reassemble_cur_frags = 1;
-                        } else {
-                            usb_err("reassemble pkt alloc fail, len=%u\n", pkt_total_len);
-                        }
-                        aicwf_dev_skb_free(skb);
-                        aicwf_usb_rx_buf_put(usb_dev, usb_buf);
-                        aicwf_usb_rx_submit_all_urb_(usb_dev);
-                        return;
-                    } else if (pkt_total_len != skb->len) {
-                        usb_err("invalid DATA, len=%u/%u\n", pkt_len, skb->len);
-                        pkt_drop = true;
-                    }
-                } else {
-                    if (type == USB_TYPE_CFG_CMD_RSP) {
-                        u32 pkt_total_len = ALIGN((pkt_len + 4), 4);
-                        if ((pkt_total_len > aicwf_usb_max_pkt_size) && (skb->len == aicwf_usb_max_pkt_size)) {
-                            AICWFDBG(LOGINFO, "reassemble pkt, len=%u\n", pkt_total_len);
-                            struct sk_buff *reassemble_skb = __dev_alloc_skb(pkt_total_len, GFP_ATOMIC/*GFP_KERNEL*/);
-                            if (reassemble_skb) {
-                                memcpy(reassemble_skb->data, skb->data, skb->len);
-                                skb_put(reassemble_skb, skb->len);
-                                rx_priv->rx_reassemble_skb = reassemble_skb;
-                                rx_priv->rx_reassemble_total_len = pkt_total_len;
-                                rx_priv->rx_reassemble_cur_len = skb->len;
-                                rx_priv->rx_reassemble_total_frags = ALIGN(pkt_total_len, aicwf_usb_max_pkt_size) / aicwf_usb_max_pkt_size;
-                                rx_priv->rx_reassemble_cur_frags = 1;
-                            } else {
-                                usb_err("reassemble pkt alloc fail, len=%u\n", pkt_total_len);
-                            }
-                            aicwf_dev_skb_free(skb);
-                            aicwf_usb_rx_buf_put(usb_dev, usb_buf);
-                            aicwf_usb_rx_submit_all_urb_(usb_dev);
-                            return;
-                        } else if (pkt_total_len != skb->len) {
-                            usb_err("invalid CMD_RSP, len=%u/%u\n", pkt_len, skb->len);
-                            pkt_drop = true;
-                        }
-                    } else if (type == USB_TYPE_CFG_DATA_CFM) {
-                        if (!((pkt_len == 8) && (skb->len == 12))) {
-                            usb_err("invalid DATA_CFM, len=%u/%u\n", pkt_len, skb->len);
-                            pkt_drop = true;
-                        }
-                    } else {
-                        usb_err("invalid pkt, type=0x%x, len=%u/%u\n", type, pkt_len, skb->len);
-                        pkt_drop = true;
-                    }
-                }
-
-                if (pkt_drop) {
-                    aicwf_dev_skb_free(skb);
-                    aicwf_usb_rx_buf_put(usb_dev, usb_buf);
-                    aicwf_usb_rx_submit_all_urb_(usb_dev);
-                    return;
-                }
-            }
-#endif
-        }
-
-        spin_lock_irqsave(&rx_priv->rxqlock, flags);
-        if(!aicwf_rxframe_enqueue(usb_dev->dev, &rx_priv->rxq, skb)){
-            spin_unlock_irqrestore(&rx_priv->rxqlock, flags);
-            usb_err("rx_priv->rxq is over flow!!!\n");
-            aicwf_dev_skb_free(skb);
-            aicwf_usb_rx_buf_put(usb_dev, usb_buf);
-            aicwf_usb_rx_submit_all_urb_(usb_dev);
-            return;
-        }
-        spin_unlock_irqrestore(&rx_priv->rxqlock, flags);
-        atomic_inc(&rx_priv->rx_cnt);
-		
-#ifndef CONFIG_RX_TASKLET 
-		//if(!rx_priv->rx_thread_working && (atomic_read(&rx_priv->rx_cnt)>0)){
-		if(atomic_read(&rx_priv->rx_cnt) == 1){
-        	complete(&rx_priv->usbdev->bus_if->busrx_trgg);
-		}
-#else
-        tasklet_schedule(&rx_priv->usbdev->recv_tasklet);
-#endif
-		
-        aicwf_usb_rx_buf_put(usb_dev, usb_buf);
-        aicwf_usb_rx_submit_all_urb_(usb_dev);
-        //schedule_work(&usb_dev->rx_urb_work);
-    } else {
-        aicwf_dev_skb_free(skb);
-        aicwf_usb_rx_buf_put(usb_dev, usb_buf);
-    }
-}
-#endif
-
-#ifdef CONFIG_USB_MSG_IN_EP
 void aicwf_usb_msg_rx_submit_all_urb_(struct aic_usb_dev *usb_dev);
 
 static void aicwf_usb_msg_rx_complete(struct urb *urb)
@@ -602,108 +320,6 @@ static void aicwf_usb_msg_rx_complete(struct urb *urb)
     if (usb_dev->state == USB_UP_ST) {
         skb_put(skb, urb->actual_length);
 
-#ifdef CONFIG_USB_RX_REASSEMBLE
-        bool pkt_check = false;
-        if (rx_priv->rx_msg_reassemble_skb) {
-            u32 frag_len = skb->len;
-            struct sk_buff *reassemble_skb = rx_priv->rx_msg_reassemble_skb;
-            bool reassemble_valid = false;
-            bool reassemble_done = false;
-            if ((rx_priv->rx_msg_reassemble_cur_frags + 1) == rx_priv->rx_msg_reassemble_total_frags) {
-                if ((rx_priv->rx_msg_reassemble_cur_len + frag_len) == rx_priv->rx_msg_reassemble_total_len) {
-                    reassemble_valid = true;
-                    reassemble_done = true;
-                }
-            } else {
-                if (frag_len == AICWF_USB_MSG_MAX_PKT_SIZE) {
-                    reassemble_valid = true;
-                }
-            }
-
-            if (reassemble_valid) {
-                memcpy((reassemble_skb->data + reassemble_skb->len), skb->data, frag_len);
-                skb_put(reassemble_skb, skb->len);
-                rx_priv->rx_msg_reassemble_cur_len += frag_len;
-                rx_priv->rx_msg_reassemble_cur_frags++;
-                aicwf_dev_skb_free(skb);
-                if (reassemble_done) {
-                    skb = reassemble_skb;
-                    rx_priv->rx_msg_reassemble_skb = NULL;
-                    rx_priv->rx_msg_reassemble_total_len = 0;
-                    rx_priv->rx_msg_reassemble_cur_len = 0;
-                    rx_priv->rx_msg_reassemble_total_frags = 0;
-                    rx_priv->rx_msg_reassemble_cur_frags = 0;
-                } else {
-                    aicwf_usb_msg_rx_buf_put(usb_dev, usb_buf);
-                    aicwf_usb_msg_rx_submit_all_urb_(usb_dev);
-                    return;
-                }
-            } else {
-                usb_err("invalid frag msg pkt, len=%u/%u/%u, frags=%u/%u\n", frag_len,
-                    rx_priv->rx_msg_reassemble_cur_len, rx_priv->rx_msg_reassemble_cur_len,
-                    rx_priv->rx_msg_reassemble_cur_frags, rx_priv->rx_msg_reassemble_total_frags);
-                aicwf_dev_skb_free(reassemble_skb);
-                rx_priv->rx_msg_reassemble_skb = NULL;
-                rx_priv->rx_msg_reassemble_total_len = 0;
-                rx_priv->rx_msg_reassemble_cur_len = 0;
-                rx_priv->rx_msg_reassemble_total_frags = 0;
-                rx_priv->rx_msg_reassemble_cur_frags = 0;
-                pkt_check = true;
-            }
-        } else {
-            pkt_check = true;
-        }
-
-        if (pkt_check) {
-            bool pkt_drop = false;
-            u8 type = skb->data[2];
-            u32 pkt_len = skb->data[0] | (skb->data[1] << 8);
-            if ((type & USB_TYPE_CFG) != USB_TYPE_CFG) {
-                usb_err("invalid msg pkt, type=0x%x, len=%u/%u\n", type, pkt_len, skb->len);;
-                pkt_drop = true;
-            } else {
-                if (type == USB_TYPE_CFG_CMD_RSP) {
-                    u32 pkt_total_len = ALIGN((pkt_len + 4), 4);
-                    if ((pkt_total_len > AICWF_USB_MSG_MAX_PKT_SIZE) && (skb->len == AICWF_USB_MSG_MAX_PKT_SIZE)) {
-                        AICWFDBG(LOGINFO, "reassemble msg pkt, len=%u\n", pkt_total_len);
-                        struct sk_buff *reassemble_skb = __dev_alloc_skb(pkt_total_len, GFP_ATOMIC/*GFP_KERNEL*/);
-                        if (reassemble_skb) {
-                            memcpy(reassemble_skb->data, skb->data, skb->len);
-                            skb_put(reassemble_skb, skb->len);
-                            rx_priv->rx_msg_reassemble_skb = reassemble_skb;
-                            rx_priv->rx_msg_reassemble_total_len = pkt_total_len;
-                            rx_priv->rx_msg_reassemble_cur_len = skb->len;
-                            rx_priv->rx_msg_reassemble_total_frags = ALIGN(pkt_total_len, AICWF_USB_MSG_MAX_PKT_SIZE) / AICWF_USB_MSG_MAX_PKT_SIZE;
-                            rx_priv->rx_msg_reassemble_cur_frags = 1;
-                        } else {
-                            usb_err("reassemble msg pkt alloc fail, len=%u\n", pkt_total_len);
-                        }
-                        aicwf_dev_skb_free(skb);
-                        aicwf_usb_msg_rx_buf_put(usb_dev, usb_buf);
-                        aicwf_usb_msg_rx_submit_all_urb_(usb_dev);
-                        return;
-                    } else if (pkt_total_len != skb->len) {
-                        usb_err("invalid CMD_RSP, len=%u/%u\n", pkt_len, skb->len);
-                        pkt_drop = true;
-                    }
-                } else if (type == USB_TYPE_CFG_DATA_CFM) {
-                    if (!((pkt_len == 8) && (skb->len == 12))) {
-                        usb_err("invalid DATA_CFM, len=%u/%u\n", pkt_len, skb->len);
-                        pkt_drop = true;
-                    }
-                } else {
-                    usb_err("invalid msg pkt, type=0x%x, len=%u/%u\n", type, pkt_len, skb->len);
-                    pkt_drop = true;
-                }
-            }
-            if (pkt_drop) {
-                aicwf_dev_skb_free(skb);
-                aicwf_usb_msg_rx_buf_put(usb_dev, usb_buf);
-                aicwf_usb_msg_rx_submit_all_urb_(usb_dev);
-                return;
-            }
-        }
-#endif
 
         spin_lock_irqsave(&rx_priv->msg_rxqlock, flags);
         if(!aicwf_rxframe_enqueue(usb_dev->dev, &rx_priv->msg_rxq, skb)){
@@ -723,9 +339,7 @@ static void aicwf_usb_msg_rx_complete(struct urb *urb)
         aicwf_usb_msg_rx_buf_put(usb_dev, usb_buf);
     }
 }
-#endif
 
-#ifdef CONFIG_PREALLOC_RX_SKB
 //extern int aic_rxbuff_size;
 static int aicwf_usb_submit_rx_urb(struct aic_usb_dev *usb_dev,
                 struct aicwf_usb_buf *usb_buf)
@@ -778,65 +392,6 @@ static int aicwf_usb_submit_rx_urb(struct aic_usb_dev *usb_dev,
     return 0;
 }
 
-#else
-static int aicwf_usb_submit_rx_urb(struct aic_usb_dev *usb_dev,
-                struct aicwf_usb_buf *usb_buf)
-{
-    struct sk_buff *skb;
-    int ret;
-
-    if (!usb_buf || !usb_dev)
-        return -1;
-
-    if (usb_dev->state != USB_UP_ST) {
-        usb_err("usb state is not up!\n");
-        aicwf_usb_rx_buf_put(usb_dev, usb_buf);
-        return -1;
-    }
-
-    if(aicwf_usb_rx_aggr){
-        skb = __dev_alloc_skb(AICWF_USB_AGGR_MAX_PKT_SIZE, GFP_ATOMIC/*GFP_KERNEL*/);
-    } else {
-        skb = __dev_alloc_skb(aicwf_usb_max_pkt_size, GFP_ATOMIC/*GFP_KERNEL*/);
-    }
-    if (!skb) {
-        aicwf_usb_rx_buf_put(usb_dev, usb_buf);
-        return -1;
-    }
-
-    usb_buf->skb = skb;
-
-    if (aicwf_usb_rx_aggr) {
-        usb_fill_bulk_urb(usb_buf->urb,
-            usb_dev->udev,
-            usb_dev->bulk_in_pipe,
-            skb->data, AICWF_USB_AGGR_MAX_PKT_SIZE, aicwf_usb_rx_complete, usb_buf);
-    } else {
-        usb_fill_bulk_urb(usb_buf->urb,
-            usb_dev->udev,
-            usb_dev->bulk_in_pipe,
-            skb->data, aicwf_usb_max_pkt_size, aicwf_usb_rx_complete, usb_buf);
-    }
-
-    usb_buf->usbdev = usb_dev;
-
-    usb_anchor_urb(usb_buf->urb, &usb_dev->rx_submitted);
-    ret = usb_submit_urb(usb_buf->urb, GFP_ATOMIC);
-    if (ret) {
-        usb_err("usb submit rx urb fail:%d\n", ret);
-        usb_unanchor_urb(usb_buf->urb);
-        aicwf_dev_skb_free(usb_buf->skb);
-        usb_buf->skb = NULL;
-        aicwf_usb_rx_buf_put(usb_dev, usb_buf);
-
-        msleep(100);
-        return -1;
-    }else{
-        atomic_inc(&rx_urb_cnt);
-    }
-    return 0;
-}
-#endif
 
 static void aicwf_usb_rx_submit_all_urb(struct aic_usb_dev *usb_dev)
 {
@@ -857,7 +412,6 @@ static void aicwf_usb_rx_submit_all_urb(struct aic_usb_dev *usb_dev)
     usb_dev->rx_prepare_ready = true;
 }
 
-#ifdef CONFIG_USB_MSG_IN_EP
 static int aicwf_usb_submit_msg_rx_urb(struct aic_usb_dev *usb_dev,
                 struct aicwf_usb_buf *usb_buf)
 {
@@ -920,13 +474,10 @@ static void aicwf_usb_msg_rx_submit_all_urb(struct aic_usb_dev *usb_dev)
         }
     }
 }
-#endif
 
-#ifdef CONFIG_USB_MSG_IN_EP
 void aicwf_usb_msg_rx_submit_all_urb_(struct aic_usb_dev *usb_dev){
 	aicwf_usb_msg_rx_submit_all_urb(usb_dev);
 }
-#endif
 
 void aicwf_usb_rx_submit_all_urb_(struct aic_usb_dev *usb_dev){
 	aicwf_usb_rx_submit_all_urb(usb_dev);
@@ -938,12 +489,10 @@ static void aicwf_usb_rx_prepare(struct aic_usb_dev *usb_dev)
     aicwf_usb_rx_submit_all_urb(usb_dev);
 }
 
-#ifdef CONFIG_USB_MSG_IN_EP
 static void aicwf_usb_msg_rx_prepare(struct aic_usb_dev *usb_dev)
 {
     aicwf_usb_msg_rx_submit_all_urb(usb_dev);
 }
-#endif
 
 
 static void aicwf_usb_tx_prepare(struct aic_usb_dev *usb_dev)
@@ -953,201 +502,15 @@ static void aicwf_usb_tx_prepare(struct aic_usb_dev *usb_dev)
     while(!list_empty(&usb_dev->tx_post_list)){
         usb_buf = aicwf_usb_tx_dequeue(usb_dev, &usb_dev->tx_post_list,
             &usb_dev->tx_post_count, &usb_dev->tx_post_lock);
-        #ifndef CONFIG_USB_TX_AGGR
         if(usb_buf->skb) {
             dev_kfree_skb(usb_buf->skb);
             usb_buf->skb = NULL;
         }
-        #endif
         aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_free_list, usb_buf,
                 &usb_dev->tx_free_count, &usb_dev->tx_free_lock);
     }
 }
 
-#ifdef CONFIG_USB_TX_AGGR
-int aicwf_usb_send_pkt(struct aic_usb_dev *usb_dev, u8 *buf, uint buf_len)
-{
-    int ret = 0;
-    struct aicwf_usb_buf *usb_buf;
-    unsigned long flags;
-    bool need_cfm = false;
-
-    if (usb_dev->state != USB_UP_ST) {
-        AICWFDBG(LOGERROR, "usb state is not up!\n");
-        return -EIO;
-    }
-
-    usb_buf = aicwf_usb_tx_dequeue(usb_dev, &usb_dev->tx_free_list,
-                        &usb_dev->tx_free_count, &usb_dev->tx_free_lock);
-    if (!usb_buf) {
-        AICWFDBG(LOGERROR, "free:%d, post:%d\n", usb_dev->tx_free_count, usb_dev->tx_post_count);
-        ret = -ENOMEM;
-        goto flow_ctrl;
-    }
-
-    usb_buf->skb = (struct sk_buff *)buf;
-    usb_buf->usbdev = usb_dev;
-    if (need_cfm)
-        usb_buf->cfm = true;
-    else
-        usb_buf->cfm = false;
-    AICWFDBG(LOGERROR, "%s len %d\n", __func__, buf_len);
-    print_hex_dump(KERN_ERR, "buf  ", DUMP_PREFIX_NONE, 16, 1, &buf[0], 32, false);
-    usb_fill_bulk_urb(usb_buf->urb, usb_dev->udev, usb_dev->bulk_out_pipe,
-                buf, buf_len, aicwf_usb_tx_complete, usb_buf);
-    usb_buf->urb->transfer_flags |= URB_ZERO_PACKET;
-
-    aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_post_list, usb_buf,
-                    &usb_dev->tx_post_count, &usb_dev->tx_post_lock);
-    ret = 0;
-
-    flow_ctrl:
-    spin_lock_irqsave(&usb_dev->tx_flow_lock, flags);
-    if (usb_dev->tx_free_count < AICWF_USB_TX_LOW_WATER) {
-        usb_dev->tbusy = true;
-        aicwf_usb_tx_flowctrl(usb_dev->rwnx_hw, true);
-    }
-    spin_unlock_irqrestore(&usb_dev->tx_flow_lock, flags);
-
-    return ret;
-}
-
-int aicwf_usb_aggr(struct aicwf_tx_priv *tx_priv, struct sk_buff *pkt)
-{
-    struct rwnx_txhdr *txhdr = (struct rwnx_txhdr *)pkt->data;
-    u8 usb_header[8];
-    u8 adjust_str[4] = {0, 0, 0, 0};
-    u32 curr_len = 0;
-    int allign_len = 0;
-    u32 data_len = (pkt->len - sizeof(struct rwnx_txhdr) + sizeof(struct txdesc_api)) + 4;
-
-    usb_header[0] =(data_len & 0xff);
-    usb_header[1] =((data_len >> 8)&0x0f);
-    usb_header[2] =(data_len & 0xff);
-    usb_header[3] =((data_len >> 8)&0x0f);
-
-    usb_header[4] =(data_len & 0xff);
-    usb_header[5] =((data_len >> 8)&0x0f);
-    usb_header[6] = 0x01; //data
-    usb_header[7] = 0; //reserved
-
-    memcpy(tx_priv->tail, (u8 *)&usb_header, sizeof(usb_header));
-    tx_priv->tail += sizeof(usb_header);
-    //payload
-    memcpy(tx_priv->tail, (u8 *)(long)&txhdr->sw_hdr->desc, sizeof(struct txdesc_api));
-    tx_priv->tail += sizeof(struct txdesc_api); //hostdesc
-    memcpy(tx_priv->tail, (u8 *)((u8 *)txhdr + txhdr->sw_hdr->headroom), pkt->len-txhdr->sw_hdr->headroom);
-    tx_priv->tail += (pkt->len - txhdr->sw_hdr->headroom);
-
-    //word alignment
-    curr_len = tx_priv->tail - tx_priv->head;
-    if (curr_len & (TX_ALIGNMENT - 1)) {
-        allign_len = roundup(curr_len, TX_ALIGNMENT)-curr_len;
-        memcpy(tx_priv->tail, adjust_str, allign_len);
-        tx_priv->tail += allign_len;
-    }
-
-    tx_priv->aggr_buf->dev = pkt->dev;
-
-    if(!txhdr->sw_hdr->need_cfm) {
-        kmem_cache_free(txhdr->sw_hdr->rwnx_vif->rwnx_hw->sw_txhdr_cache, txhdr->sw_hdr);
-        skb_pull(pkt, txhdr->sw_hdr->headroom);
-        consume_skb(pkt);
-    }
-
-    atomic_inc(&tx_priv->aggr_count);
-    return 0;
-}
-
-int aicwf_usb_send(struct aicwf_tx_priv *tx_priv)
-{
-    struct sk_buff *pkt;
-    struct sk_buff *tx_buf;
-    struct aic_usb_dev *usbdev = tx_priv->usbdev;
-    struct aicwf_usb_buf *usb_buf;
-    u8* buf;
-    int ret = 0;
-    int curr_len = 0;
-    unsigned long flags;
-
-    if (aicwf_is_framequeue_empty(&tx_priv->txq)) {
-        ret = -1;
-        AICWFDBG(LOGERROR, "no buf to send\n");
-        return ret;
-    }
-
-    if (usbdev->state != USB_UP_ST) {
-        AICWFDBG(LOGERROR, "usb state is not up!\n");
-        ret = -ENODEV;
-        return ret;
-    }
-    usb_buf = aicwf_usb_tx_dequeue(usbdev, &usbdev->tx_free_list,
-                        &usbdev->tx_free_count, &usbdev->tx_free_lock);
-    if (!usb_buf) {
-        AICWFDBG(LOGERROR, "free:%d, post:%d\n", usbdev->tx_free_count, usbdev->tx_post_count);
-        ret = -ENOMEM;
-        return ret;
-    }
-
-    usb_buf->aggr_cnt = 0;
-    spin_lock_bh(&usbdev->tx_priv->txdlock);
-    tx_priv->head = usb_buf->skb->data;
-    tx_priv->tail = usb_buf->skb->data;
-
-    while (!aicwf_is_framequeue_empty(&usbdev->tx_priv->txq)) {
-        if (usbdev->state != USB_UP_ST) {
-            AICWFDBG(LOGERROR, "usb state is not up, break!\n");
-            ret = -ENODEV;
-            break;
-        }
-
-        if (usb_buf->aggr_cnt == 10) {
-            break;
-        }
-        spin_lock_bh(&usbdev->tx_priv->txqlock);
-        pkt = aicwf_frame_dequeue(&usbdev->tx_priv->txq);
-        if (pkt == NULL) {
-            AICWFDBG(LOGERROR, "txq no pkt\n");
-            spin_unlock_bh(&usbdev->tx_priv->txqlock);
-            ret = -1;
-            return ret;
-        }
-        atomic_dec(&usbdev->tx_priv->tx_pktcnt);
-        spin_unlock_bh(&usbdev->tx_priv->txqlock);
-        if(tx_priv==NULL || tx_priv->tail==NULL || pkt==NULL) {
-            AICWFDBG(LOGERROR, "null error\n");
-        }
-        aicwf_usb_aggr(tx_priv, pkt);
-        usb_buf->aggr_cnt++;
-    }
-
-    tx_buf = usb_buf->skb;
-    buf = tx_buf->data;
-
-    curr_len = tx_priv->tail - tx_priv->head;
-
-    AICWFDBG(LOGTRACE, "%s len %d, cnt %d\n", __func__,curr_len, usb_buf->aggr_cnt);
-    tx_buf->len = tx_priv->tail - tx_priv->head;
-    spin_unlock_bh(&usbdev->tx_priv->txdlock);
-    usb_fill_bulk_urb(usb_buf->urb, usbdev->udev, usbdev->bulk_out_pipe,
-                buf, curr_len, aicwf_usb_tx_complete, usb_buf);
-    usb_buf->urb->transfer_flags |= URB_ZERO_PACKET;
-
-    aicwf_usb_tx_queue(usbdev, &usbdev->tx_post_list, usb_buf,
-                    &usbdev->tx_post_count, &usbdev->tx_post_lock);
-
-    flow_ctrl:
-    spin_lock_irqsave(&usbdev->tx_flow_lock, flags);
-    if (usbdev->tx_free_count < AICWF_USB_TX_LOW_WATER) {
-        usbdev->tbusy = true;
-        aicwf_usb_tx_flowctrl(usbdev->rwnx_hw, true);
-    }
-    spin_unlock_irqrestore(&usbdev->tx_flow_lock, flags);
-
-    return ret;
-}
-
-#endif
 
 static void aicwf_usb_tx_process(struct aic_usb_dev *usb_dev)
 {
@@ -1155,13 +518,6 @@ static void aicwf_usb_tx_process(struct aic_usb_dev *usb_dev)
     int ret = 0;
     u8* data = NULL;
 
-#ifdef CONFIG_USB_TX_AGGR
-    if (!aicwf_is_framequeue_empty(&usb_dev->tx_priv->txq)) {
-        if (aicwf_usb_send(usb_dev->tx_priv)) {
-            AICWFDBG(LOGERROR, "%s no buf send\n", __func__);
-        }
-    }
-#endif
 
     while(!list_empty(&usb_dev->tx_post_list)) {
 
@@ -1181,32 +537,19 @@ static void aicwf_usb_tx_process(struct aic_usb_dev *usb_dev)
         ret = usb_submit_urb(usb_buf->urb, GFP_KERNEL);
         if (ret) {
             AICWFDBG(LOGERROR, "aicwf_usb_bus_tx usb_submit_urb FAILED err:%d\n", ret);
-            #ifdef CONFIG_USB_TX_AGGR
-            aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_post_list, usb_buf,
-                    &usb_dev->tx_post_count, &usb_dev->tx_post_lock);
-            break;
-            #else
             goto fail;
-            #endif
         }
 
         continue;
-#ifndef CONFIG_USB_TX_AGGR
 fail:
         usb_txc_sta_flowctrl(usb_buf, usb_dev);
         dev_kfree_skb(usb_buf->skb);
         usb_buf->skb = NULL;
         aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_free_list, usb_buf,
                     &usb_dev->tx_free_count, &usb_dev->tx_free_lock);
-#endif
     }
 }
 
-#ifdef CONFIG_TX_TASKLET
-void aicwf_tasklet_tx_process(struct aic_usb_dev *usb_dev){
-	aicwf_usb_tx_process(usb_dev);
-}
-#endif
 
 static inline void aic_thread_wait_stop(void)
 {
@@ -1225,21 +568,15 @@ int usb_bustx_thread(void *data)
     struct aic_usb_dev *usbdev = bus->bus_priv.usb;
     int set_cpu_ret = 0;
 
-#ifdef CONFIG_THREAD_INFO_IN_TASK
 	AICWFDBG(LOGINFO, "%s the cpu is:%d\n", __func__, current->thread_info.cpu);
-#endif
     set_cpu_ret = set_cpus_allowed_ptr(current, cpumask_of(1));
-#ifdef CONFIG_THREAD_INFO_IN_TASK
     AICWFDBG(LOGINFO, "%s set_cpu_ret is:%d\n", __func__, set_cpu_ret);
 	AICWFDBG(LOGINFO, "%s change cpu to:%d\n", __func__, current->thread_info.cpu);
-#endif
 
 
-#ifdef CONFIG_TXRX_THREAD_PRIO
 	if (bustx_thread_prio > 0) {
         sched_set_fifo_low(current);
 	}
-#endif
 	AICWFDBG(LOGINFO, "%s the policy of current thread is:%d\n", __func__, current->policy);
 	AICWFDBG(LOGINFO, "%s the rt_priority of current thread is:%d\n", __func__, current->rt_priority);
 	AICWFDBG(LOGINFO, "%s the current pid is:%d\n", __func__, current->pid);
@@ -1251,11 +588,7 @@ int usb_bustx_thread(void *data)
 				AICWFDBG(LOGINFO, "usb bustx thread will to stop\n");
                 break;
 			}
-            #ifdef CONFIG_USB_TX_AGGR
-            if ((usbdev->tx_post_count > 0) || !aicwf_is_framequeue_empty(&usbdev->tx_priv->txq))
-            #else
             if (usbdev->tx_post_count > 0)
-            #endif
                 aicwf_usb_tx_process(usbdev);
         }
     }
@@ -1272,20 +605,14 @@ int usb_busrx_thread(void *data)
     struct aicwf_bus *bus_if = rx_priv->usbdev->bus_if;
     int set_cpu_ret = 0;
     
-#ifdef CONFIG_THREAD_INFO_IN_TASK
 	AICWFDBG(LOGINFO, "%s the cpu is:%d\n", __func__, current->thread_info.cpu);
-#endif
     set_cpu_ret = set_cpus_allowed_ptr(current, cpumask_of(1));
-#ifdef CONFIG_THREAD_INFO_IN_TASK
     AICWFDBG(LOGINFO, "%s set_cpu_ret is:%d\n", __func__, set_cpu_ret);
 	AICWFDBG(LOGINFO, "%s change cpu to:%d\n", __func__, current->thread_info.cpu);
-#endif
 
-#ifdef CONFIG_TXRX_THREAD_PRIO
 	if (busrx_thread_prio > 0) {
         sched_set_fifo_low(current);
 	}
-#endif
 	AICWFDBG(LOGINFO, "%s the policy of current thread is:%d\n", __func__, current->policy);
 	AICWFDBG(LOGINFO, "%s the rt_priority of current thread is:%d\n", __func__, current->rt_priority);
 	AICWFDBG(LOGINFO, "%s the current pid is:%d\n", __func__, current->pid);
@@ -1308,17 +635,14 @@ int usb_busrx_thread(void *data)
     return 0;
 }
 
-#ifdef CONFIG_USB_MSG_IN_EP
 int usb_msg_busrx_thread(void *data)
 {
     struct aicwf_rx_priv *rx_priv = (struct aicwf_rx_priv *)data;
     struct aicwf_bus *bus_if = rx_priv->usbdev->bus_if;
 
-#ifdef CONFIG_TXRX_THREAD_PRIO
 	if (busrx_thread_prio > 0) {
         sched_set_fifo_low(current);
 	}
-#endif
 	AICWFDBG(LOGINFO, "%s the policy of current thread is:%d\n", __func__, current->policy);
 	AICWFDBG(LOGINFO, "%s the rt_priority of current thread is:%d\n", __func__, current->rt_priority);
 	AICWFDBG(LOGINFO, "%s the current pid is:%d\n", __func__, current->pid);
@@ -1340,7 +664,6 @@ int usb_msg_busrx_thread(void *data)
 
     return 0;
 }
-#endif
 
 
 static void aicwf_usb_send_msg_complete(struct urb *urb)
@@ -1367,7 +690,6 @@ static int aicwf_usb_bus_txmsg(struct device *dev, u8 *buf, u32 len)
 
     usb_dev->msg_finished = false;
 
-#ifdef CONFIG_USB_MSG_OUT_EP
     if (usb_dev->msg_out_pipe) {
         usb_fill_bulk_urb(usb_dev->msg_out_urb,
             usb_dev->udev,
@@ -1379,19 +701,7 @@ static int aicwf_usb_bus_txmsg(struct device *dev, u8 *buf, u32 len)
             usb_dev->bulk_out_pipe,
             buf, len, (usb_complete_t) aicwf_usb_send_msg_complete, usb_dev);
     }
-#else
-    usb_fill_bulk_urb(usb_dev->msg_out_urb,
-        usb_dev->udev,
-        usb_dev->bulk_out_pipe,
-        buf, len, (usb_complete_t) aicwf_usb_send_msg_complete, usb_dev);
-#endif
-    #if defined CONFIG_USB_NO_TRANS_DMA_MAP
-    usb_dev->msg_out_urb->transfer_dma = usb_dev->cmd_dma_trans_addr;
-    usb_dev->msg_out_urb->transfer_flags |= URB_NO_TRANSFER_DMA_MAP;
-    #endif
-#ifdef CONFIG_USE_USB_ZERO_PACKET
     usb_dev->msg_out_urb->transfer_flags |= URB_ZERO_PACKET;
-#endif
     ret = usb_submit_urb(usb_dev->msg_out_urb, GFP_ATOMIC);
     if (ret) {
         usb_err("usb_submit_urb failed %d\n", ret);
@@ -1431,20 +741,7 @@ static void aicwf_usb_free_urb(struct list_head *q, spinlock_t *qlock)
             spin_lock_irqsave(qlock, flags);
             break;
         }
-        #ifdef CONFIG_USB_TX_AGGR
-        if (usb_buf->skb) {
-            dev_kfree_skb(usb_buf->skb);
-        }
-        #endif
         usb_free_urb(usb_buf->urb);
-        #if defined CONFIG_USB_NO_TRANS_DMA_MAP
-        // free dma buf if needed
-        if (usb_buf->data_buf) {
-            usb_free_coherent(usb_buf->usbdev->udev, DATA_BUF_MAX, usb_buf->data_buf, usb_buf->data_dma_trans_addr);
-            usb_buf->data_buf = NULL;
-            usb_buf->data_dma_trans_addr = 0x0;
-        }
-        #endif
         list_del_init(&usb_buf->list);
         spin_lock_irqsave(qlock, flags);
     }
@@ -1465,11 +762,6 @@ static int aicwf_usb_alloc_rx_urb(struct aic_usb_dev *usb_dev)
             usb_err("could not allocate rx data urb\n");
             goto err;
         }
-        #if defined CONFIG_USB_NO_TRANS_DMA_MAP
-        // dma buf unused
-        usb_buf->data_buf = NULL;
-        usb_buf->data_dma_trans_addr = 0x0;
-        #endif
         list_add_tail(&usb_buf->list, &usb_dev->rx_free_list);
     }
     return 0;
@@ -1493,17 +785,6 @@ static int aicwf_usb_alloc_tx_urb(struct aic_usb_dev *usb_dev)
             usb_err("could not allocate tx data urb\n");
             goto err;
         }
-        #ifdef CONFIG_USB_TX_AGGR
-        usb_buf->skb = dev_alloc_skb(MAX_USB_AGGR_TXPKT_LEN);
-        #endif
-        #if defined CONFIG_USB_NO_TRANS_DMA_MAP
-        // alloc dma buf
-        usb_buf->data_buf = usb_alloc_coherent(usb_dev->udev, DATA_BUF_MAX, (in_interrupt() ? GFP_ATOMIC : GFP_KERNEL), &usb_buf->data_dma_trans_addr);
-        if (usb_buf->data_buf == NULL) {
-            usb_err("could not allocate tx data dma buf\n");
-            goto err;
-        }
-        #endif
         list_add_tail(&usb_buf->list, &usb_dev->tx_free_list);
         (usb_dev->tx_free_count)++;
     }
@@ -1514,7 +795,6 @@ err:
     return -ENOMEM;
 }
 
-#ifdef CONFIG_USB_MSG_IN_EP
 static int aicwf_usb_alloc_msg_rx_urb(struct aic_usb_dev *usb_dev)
 {
     int i;
@@ -1538,7 +818,6 @@ err:
     aicwf_usb_free_urb(&usb_dev->msg_rx_free_list, &usb_dev->msg_rx_free_lock);
     return -ENOMEM;
 }
-#endif
 
 static void aicwf_usb_state_change(struct aic_usb_dev *usb_dev, int state)
 {
@@ -1563,67 +842,8 @@ module_param(align_param, int, 0660);
 
 static void usb_tx_flow_ctrl(struct rwnx_txhdr *txhdr, struct aic_usb_dev *usb_dev, struct rwnx_hw *rwnx_hw)
 {
-#ifdef CONFIG_PER_STA_FC
-	struct rwnx_sta *sta;
-	u8 sta_idx;
-	unsigned long flags;
-
-	//printk("txdata: sta %d\n", txhdr->sw_hdr->desc.host.staid);
-	sta_idx = txhdr->sw_hdr->desc.host.staid;
-	if(sta_idx < NX_REMOTE_STA_MAX && !(txhdr->sw_hdr->desc.host.flags & TXU_CNTRL_MGMT)) {
-		struct rwnx_vif *vif = NULL;
-		sta = &rwnx_hw->sta_table[sta_idx];
-		vif = rwnx_hw->vif_table[sta->vif_idx];
-		spin_lock_irqsave(&usb_dev->tx_flow_lock, flags);
-		atomic_inc(&rwnx_hw->sta_flowctrl[sta_idx].tx_pending_cnt);
-		//printk("sta %d pending %d >= 64, flowctrl=%d\n", sta->sta_idx, sta->tx_pending_cnt, sta->flowctrl);
-		if(RWNX_VIF_TYPE(vif) == NL80211_IFTYPE_AP) {
-			if((atomic_read(&rwnx_hw->sta_flowctrl[sta_idx].tx_pending_cnt) >= AICWF_USB_FC_PERSTA_HIGH_WATER && rwnx_hw->sta_flowctrl[sta_idx].flowctrl == 0) ||
-										rwnx_hw->sta_flowctrl[sta_idx].flowctrl) {
-				//AICWFDBG(LOGDEBUG, "sta 0x%x:0x%x, %d pending %d, stop\n", sta->mac_addr[4], sta->mac_addr[5], sta->sta_idx, atomic_read(&rwnx_hw->sta_flowctrl[sta_idx].tx_pending_cnt));
-				if(!usb_dev->tbusy)
-					rwnx_stop_sta_all_queues(sta, usb_dev->rwnx_hw);
-				rwnx_hw->sta_flowctrl[sta_idx].flowctrl = 1;
-			}
-		}
-		spin_unlock_irqrestore(&usb_dev->tx_flow_lock, flags);
-	}
-#endif
 }
 
-#ifdef CONFIG_USB_TX_AGGR
-static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *pkt)
-{
-    uint prio;
-    int ret = -EBADE;
-    struct aicwf_bus *bus_if = dev_get_drvdata(dev);
-    struct aic_usb_dev *usbdev = bus_if->bus_priv.usb;
-
-    //printk("%s\n", __func__);
-    prio = (pkt->priority & 0x7);
-    spin_lock_bh(&usbdev->tx_priv->txqlock);
-    if (!aicwf_frame_enq(usbdev->dev, &usbdev->tx_priv->txq, pkt, prio)) {
-        aicwf_dev_skb_free(pkt);
-        spin_unlock_bh(&usbdev->tx_priv->txqlock);
-        return -ENOSR;
-    } else {
-        ret = 0;
-    }
-
-    if (bus_if->state != BUS_UP_ST) {
-        usb_err("bus_if stopped\n");
-        spin_unlock_bh(&usbdev->tx_priv->txqlock);
-        return -1;
-    }
-
-    atomic_inc(&usbdev->tx_priv->tx_pktcnt);
-    spin_unlock_bh(&usbdev->tx_priv->txqlock);
-    complete(&bus_if->bustx_trgg);
-
-    return ret;
-}
-
-#else
 static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
 {
     u8 *buf;
@@ -1640,10 +860,8 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
     u8 adj_buf[4] = {0};
     u16 index = 0;
     bool need_cfm = false;
-#ifdef CONFIG_USB_ALIGN_DATA//AIDEN
     u8 *buf_align;
     int align;
-#endif
 
     if (usb_dev->state != USB_UP_ST) {
         usb_err("usb state is not up!\n");
@@ -1666,11 +884,7 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
 
     if (txhdr->sw_hdr->need_cfm) {
         need_cfm = true;
-        #if defined CONFIG_USB_NO_TRANS_DMA_MAP
-        buf = usb_buf->data_buf;
-        #else
         buf = kmalloc(skb->len + 1, GFP_ATOMIC/*GFP_KERNEL*/);
-        #endif
         index += sizeof(usb_header);
         memcpy(&buf[index], (u8 *)(long)&txhdr->sw_hdr->desc, sizeof(struct txdesc_api));
         index += sizeof(struct txdesc_api);
@@ -1701,12 +915,7 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
         usb_header[3] = 0; //reserved
         memcpy(&skb->data[0], usb_header, sizeof(usb_header));
 
-        #if defined CONFIG_USB_NO_TRANS_DMA_MAP
-        buf = usb_buf->data_buf;
-        memcpy(&buf[0], skb->data, skb->len);
-        #else
         buf = skb->data;
-        #endif
         buf_len = skb->len;
 
         usb_buf->skb = skb;
@@ -1718,25 +927,7 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
         usb_buf->cfm = false;
 
 
-#ifndef CONFIG_USE_USB_ZERO_PACKET
-	if((buf_len % 512) == 0){
-		printk("%s send zero package buf_len: %d\r\n", __func__, buf_len);
-		if(txhdr->sw_hdr->need_cfm){
-			buf[buf_len] = 0x00;
-			buf_len = buf_len + 1;
-		}else{
-			skb_put(skb, 1);
-			skb->data[buf_len] = 0x00;
-			buf = skb->data;
-       		buf_len = skb->len;
-		}
-	}
-#endif
 
-#ifdef CONFIG_USB_ALIGN_DATA
-    #if defined CONFIG_USB_NO_TRANS_DMA_MAP
-    #error "CONFIG_USB_NO_TRANS_DMA_MAP not supported"
-    #endif
     if (!IS_ALIGNED((unsigned long)buf, align_param)) {
         usb_buf->usb_align_data = (u8*)kmalloc(sizeof(u8) * buf_len + align_param, GFP_ATOMIC);
         if (usb_buf->usb_align_data) {
@@ -1750,27 +941,13 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
 
     usb_fill_bulk_urb(usb_buf->urb, usb_dev->udev, usb_dev->bulk_out_pipe,
                 buf_align, buf_len, aicwf_usb_tx_complete, usb_buf);
-#else
-	usb_fill_bulk_urb(usb_buf->urb, usb_dev->udev, usb_dev->bulk_out_pipe,
-			buf, buf_len, aicwf_usb_tx_complete, usb_buf);
-#endif
 
-    #if defined CONFIG_USB_NO_TRANS_DMA_MAP
-    usb_buf->urb->transfer_dma = usb_buf->data_dma_trans_addr;
-    usb_buf->urb->transfer_flags |= URB_NO_TRANSFER_DMA_MAP;
-    #endif
-#ifdef CONFIG_USE_USB_ZERO_PACKET
     usb_buf->urb->transfer_flags |= URB_ZERO_PACKET;
-#endif
 
     aicwf_usb_tx_queue(usb_dev, &usb_dev->tx_post_list, usb_buf,
                     &usb_dev->tx_post_count, &usb_dev->tx_post_lock);
 
-#ifdef CONFIG_TX_TASKLET
-	tasklet_schedule(&usb_dev->xmit_tasklet);
-#else
 	complete(&bus_if->bustx_trgg);
-#endif
 
     ret = 0;
 
@@ -1786,7 +963,6 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
 
     return ret;
 }
-#endif
 static int aicwf_usb_bus_start(struct device *dev)
 {
     struct aicwf_bus *bus_if = dev_get_drvdata(dev);
@@ -1800,11 +976,9 @@ static int aicwf_usb_bus_start(struct device *dev)
     usb_dev->rx_prepare_ready = false;
     aicwf_usb_rx_prepare(usb_dev);
     aicwf_usb_tx_prepare(usb_dev);
-#ifdef CONFIG_USB_MSG_IN_EP
 	if(usb_dev->msg_in_pipe){
 		aicwf_usb_msg_rx_prepare(usb_dev);
 	}
-#endif
     if(!usb_dev->rx_prepare_ready){
         AICWFDBG(LOGERROR, "%s rx prepare fail\r\n", __func__);
         return -1;
@@ -1830,28 +1004,14 @@ static void aicwf_usb_cancel_all_urbs_(struct aic_usb_dev *usb_dev)
             break;
         }
         usb_kill_urb(usb_buf->urb);
-        #if defined CONFIG_USB_NO_TRANS_DMA_MAP
-        // free dma buf if needed
-        if (usb_buf->data_buf) {
-            usb_free_coherent(usb_buf->usbdev->udev, DATA_BUF_MAX, usb_buf->data_buf, usb_buf->data_dma_trans_addr);
-            usb_buf->data_buf = NULL;
-            usb_buf->data_dma_trans_addr = 0x0;
-        } else {
-            usb_err("bad usb dma buf\n");
-            spin_lock_irqsave(&usb_dev->tx_post_lock, flags);
-            break;
-        }
-        #endif
         spin_lock_irqsave(&usb_dev->tx_post_lock, flags);
     }
     spin_unlock_irqrestore(&usb_dev->tx_post_lock, flags);
 
     usb_kill_anchored_urbs(&usb_dev->rx_submitted);
-#ifdef CONFIG_USB_MSG_IN_EP
 	if(usb_dev->msg_in_pipe){
 		usb_kill_anchored_urbs(&usb_dev->msg_rx_submitted);
 	}
-#endif
 }
 
 void aicwf_usb_cancel_all_urbs(struct aic_usb_dev *usb_dev){
@@ -1884,12 +1044,10 @@ static void aicwf_usb_deinit(struct aic_usb_dev *usbdev)
     cancel_work_sync(&usbdev->rx_urb_work);
     aicwf_usb_free_urb(&usbdev->rx_free_list, &usbdev->rx_free_lock);
     aicwf_usb_free_urb(&usbdev->tx_free_list, &usbdev->tx_free_lock);
-#ifdef CONFIG_USB_MSG_IN_EP
 	if(usbdev->msg_in_pipe){
 		cancel_work_sync(&usbdev->msg_rx_urb_work);
 		aicwf_usb_free_urb(&usbdev->msg_rx_free_list, &usbdev->msg_rx_free_lock);
 	}
-#endif
 
     usb_free_urb(usbdev->msg_out_urb);
 }
@@ -1901,14 +1059,12 @@ static void aicwf_usb_rx_urb_work(struct work_struct *work)
     aicwf_usb_rx_submit_all_urb(usb_dev);
 }
 
-#ifdef CONFIG_USB_MSG_IN_EP
 static void aicwf_usb_msg_rx_urb_work(struct work_struct *work)
 {
     struct aic_usb_dev *usb_dev = container_of(work, struct aic_usb_dev, msg_rx_urb_work);
 
     aicwf_usb_msg_rx_submit_all_urb(usb_dev);
 }
-#endif
 
 static int aicwf_usb_init(struct aic_usb_dev *usb_dev)
 {
@@ -1919,30 +1075,24 @@ static int aicwf_usb_init(struct aic_usb_dev *usb_dev)
 
     init_waitqueue_head(&usb_dev->msg_wait);
     init_usb_anchor(&usb_dev->rx_submitted);
-#ifdef CONFIG_USB_MSG_IN_EP
 	if(usb_dev->msg_in_pipe){
 		init_usb_anchor(&usb_dev->msg_rx_submitted);
 	}
-#endif
 
     spin_lock_init(&usb_dev->tx_free_lock);
     spin_lock_init(&usb_dev->tx_post_lock);
     spin_lock_init(&usb_dev->rx_free_lock);
     spin_lock_init(&usb_dev->tx_flow_lock);
-#ifdef CONFIG_USB_MSG_IN_EP
 	if(usb_dev->msg_in_pipe){
 		spin_lock_init(&usb_dev->msg_rx_free_lock);
 	}
-#endif
 
     INIT_LIST_HEAD(&usb_dev->rx_free_list);
     INIT_LIST_HEAD(&usb_dev->tx_free_list);
     INIT_LIST_HEAD(&usb_dev->tx_post_list);
-#ifdef CONFIG_USB_MSG_IN_EP
 	if(usb_dev->msg_in_pipe){
 		INIT_LIST_HEAD(&usb_dev->msg_rx_free_list);
 	}
-#endif
 
 	atomic_set(&rx_urb_cnt, 0);
 
@@ -1957,14 +1107,12 @@ static int aicwf_usb_init(struct aic_usb_dev *usb_dev)
     if (ret) {
         goto error;
     }
-#ifdef CONFIG_USB_MSG_IN_EP
 	if(usb_dev->msg_in_pipe){
 		ret =  aicwf_usb_alloc_msg_rx_urb(usb_dev);
 		if (ret) {
 			goto error;
 		}
 	}
-#endif
 
 
     usb_dev->msg_out_urb = usb_alloc_urb(0, GFP_ATOMIC);
@@ -1975,11 +1123,9 @@ static int aicwf_usb_init(struct aic_usb_dev *usb_dev)
     }
 
     INIT_WORK(&usb_dev->rx_urb_work, aicwf_usb_rx_urb_work);
-#ifdef CONFIG_USB_MSG_IN_EP
 	if(usb_dev->msg_in_pipe){
 		INIT_WORK(&usb_dev->msg_rx_urb_work, aicwf_usb_msg_rx_urb_work);
 	}
-#endif
 
     return ret;
     error:
@@ -2001,12 +1147,8 @@ static int aicwf_parse_usb(struct aic_usb_dev *usb_dev, struct usb_interface *in
 
     usb_dev->bulk_in_pipe = 0;
     usb_dev->bulk_out_pipe = 0;
-#ifdef CONFIG_USB_MSG_OUT_EP
     usb_dev->msg_out_pipe = 0;
-#endif
-#ifdef CONFIG_USB_MSG_IN_EP
 	usb_dev->msg_in_pipe = 0;
-#endif
 
     host_interface = &interface->altsetting[0];
     interface_desc = &host_interface->desc;
@@ -2022,21 +1164,9 @@ static int aicwf_parse_usb(struct aic_usb_dev *usb_dev, struct usb_interface *in
     }
 
     /* Check deviceclass */
-#ifndef CONFIG_USB_BT
-    if (usb->descriptor.bDeviceClass != 0x00) {
-        usb_err("DeviceClass %d not supported\n",
-            usb->descriptor.bDeviceClass);
-        ret = -ENODEV;
-        goto exit;
-    }
-#endif
 
     /* Check interface number */
-#ifdef CONFIG_USB_BT
     if (usb->actconfig->desc.bNumInterfaces != 3)
-#else
-    if (usb->actconfig->desc.bNumInterfaces != 1)
-#endif
     {
 	   AICWFDBG(LOGERROR, "Number of interfaces: %d not supported\n",
             usb->actconfig->desc.bNumInterfaces);
@@ -2073,13 +1203,11 @@ static int aicwf_parse_usb(struct aic_usb_dev *usb_dev, struct usb_interface *in
             if (!usb_dev->bulk_in_pipe) {
                 usb_dev->bulk_in_pipe = usb_rcvbulkpipe(usb, endpoint_num);
             }
-#ifdef CONFIG_USB_MSG_IN_EP
             else if (!usb_dev->msg_in_pipe) {
 				if(usb_dev->chipid != PRODUCT_ID_AIC8801){
                 	usb_dev->msg_in_pipe = usb_rcvbulkpipe(usb, endpoint_num);
 				}
             }
-#endif
         }
 
         if (usb_endpoint_dir_out(endpoint) &&
@@ -2088,11 +1216,9 @@ static int aicwf_parse_usb(struct aic_usb_dev *usb_dev, struct usb_interface *in
             {
                 usb_dev->bulk_out_pipe = usb_sndbulkpipe(usb, endpoint_num);
             }
-#ifdef CONFIG_USB_MSG_OUT_EP
              else if (!usb_dev->msg_out_pipe) {
                 usb_dev->msg_out_pipe = usb_sndbulkpipe(usb, endpoint_num);
             }
-#endif
 
         }
     }
@@ -2107,18 +1233,14 @@ static int aicwf_parse_usb(struct aic_usb_dev *usb_dev, struct usb_interface *in
         ret = -ENODEV;
         goto exit;
     }
-#ifdef CONFIG_USB_MSG_OUT_EP
     if (usb_dev->msg_out_pipe == 0) {
         usb_err("No TX Msg (out) Bulk EP found\n");
     }
-#endif
-#ifdef CONFIG_USB_MSG_IN_EP
 	if(usb_dev->chipid != PRODUCT_ID_AIC8801){
 		if (usb_dev->msg_in_pipe == 0) {
 			AICWFDBG(LOGINFO, "No RX Msg (in) Bulk EP found\n");
 		}
 	}
-#endif
 
     switch (usb->speed) {
     case USB_SPEED_SUPER_PLUS:
@@ -2152,66 +1274,6 @@ static struct aicwf_bus_ops aicwf_usb_bus_ops = {
 };
 
 
-#ifdef CONFIG_GPIO_WAKEUP
-
-static irqreturn_t rwnx_irq_handler(int irq, void *para)
-{
-	unsigned long irqflags;
-    spin_lock_irqsave(&irq_lock, irqflags);
-    disable_irq_nosync(hostwake_irq_num);
-    //do something
-    printk("%s gpio irq trigger\r\n", __func__);
-    spin_unlock_irqrestore(&irq_lock, irqflags);
-    atomic_dec(&irq_count);
-	return IRQ_HANDLED;
-}
-
-
-static int rwnx_register_hostwake_irq(struct device *dev)
-{
-	int ret = 0;
-	uint irq_flags = 0;
-
-	spin_lock_init(&irq_lock);
-
-//Setting hostwake gpio for platform
-//For Rockchip
-#ifdef CONFIG_PLATFORM_ROCKCHIP
-	hostwake_irq_num = rockchip_wifi_get_oob_irq();
-	printk("%s hostwake_irq_num:%d \r\n", __func__, hostwake_irq_num);
-	irq_flags = (IORESOURCE_IRQ | IORESOURCE_IRQ_HIGHLEVEL | IORESOURCE_IRQ_SHAREABLE) & IRQF_TRIGGER_MASK;
-	printk("%s irq_flags:%d \r\n", __func__, irq_flags);
-	wakeup_enable = 1;
-#endif //CONFIG_PLATFORM_ROCKCHIP
-
-//For Allwinner
-#ifdef CONFIG_PLATFORM_ALLWINNER
-		int irq_flags;
-	hostwake_irq_num = sunxi_wlan_get_oob_irq(&irq_flags, &wakeup_enable);
-#endif //CONFIG_PLATFORM_ALLWINNER
-
-
-	ret = request_irq(hostwake_irq_num,
-				rwnx_irq_handler, IRQF_TRIGGER_RISING | IRQF_NO_SUSPEND,
-				"rwnx_irq_handler", NULL);
-
-	enable_irq_wake(hostwake_irq_num);
-
-	return ret;
-}
-
-static int rwnx_unregister_hostwake_irq(struct device *dev)
-{
-	wakeup_enable = 0;
-
-	printk("%s hostwake_irq_num:%d \r\n", __func__, hostwake_irq_num);
-	disable_irq_wake(hostwake_irq_num);
-	free_irq(hostwake_irq_num, NULL);
-
-	return 0;
-}
-
-#endif //CONFIG_GPIO_WAKEUP
 
 static int aicwf_usb_chipmatch(struct aic_usb_dev *usb_dev, u16_l vid, u16_l pid){
 
@@ -2240,11 +1302,7 @@ static int aicwf_usb_chipmatch(struct aic_usb_dev *usb_dev, u16_l vid, u16_l pid
         if (usb_dev->udev->speed <= USB_SPEED_HIGH) {
             aicwf_usb_rx_aggr = true;
         } else {
-            #ifdef CONFIG_PLATFORM_HI
-            aicwf_usb_rx_aggr = true;
-            #else
             aicwf_usb_rx_aggr = false;
-            #endif
         }
         AICWFDBG(LOGINFO, "%s USE AIC8800D81X2\r\n", __func__);
         return 0;
@@ -2254,11 +1312,7 @@ static int aicwf_usb_chipmatch(struct aic_usb_dev *usb_dev, u16_l vid, u16_l pid
         if (usb_dev->udev->speed <= USB_SPEED_HIGH) {
             aicwf_usb_rx_aggr = true;
         } else {
-            #ifdef CONFIG_PLATFORM_HI
-            aicwf_usb_rx_aggr = true;
-            #else
             aicwf_usb_rx_aggr = false;
-            #endif
         }
         AICWFDBG(LOGINFO, "%s USE AIC8800D89X2\r\n", __func__);
         return 0;
@@ -2276,9 +1330,6 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
     struct device *dev = NULL;
     struct aicwf_rx_priv* rx_priv = NULL;
     struct aic_usb_dev *usb_dev = NULL;
-    #ifdef CONFIG_USB_TX_AGGR
-    struct aicwf_tx_priv *tx_priv = NULL;
-    #endif
 
     usb_dev = kzalloc(sizeof(struct aic_usb_dev), GFP_ATOMIC);
 
@@ -2368,17 +1419,6 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
     }
     usb_dev->rx_priv = rx_priv;
 
-#ifdef CONFIG_USB_TX_AGGR
-    tx_priv = aicwf_tx_init(usb_dev);
-    if(!tx_priv) {
-        usb_err("tx init fail\n");
-        goto out_free_bus;
-    }
-    usb_dev->tx_priv = tx_priv;
-    aicwf_frame_queue_init(&tx_priv->txq, 8, TXQLEN);
-    spin_lock_init(&tx_priv->txqlock);
-    spin_lock_init(&tx_priv->txdlock);
-#endif
 
     ret = aicwf_bus_init(0, dev);
     if (ret < 0) {
@@ -2399,9 +1439,6 @@ static int aicwf_usb_probe(struct usb_interface *intf, const struct usb_device_i
     }
     aicwf_hostif_ready();
 
-#ifdef CONFIG_GPIO_WAKEUP
-	rwnx_register_hostwake_irq(usb_dev->dev);
-#endif
 
     return 0;
 
@@ -2438,9 +1475,6 @@ static void aicwf_usb_disconnect(struct usb_interface *intf)
     aicwf_bus_deinit(usb_dev->dev);
     aicwf_usb_deinit(usb_dev);
 
-#ifdef CONFIG_GPIO_WAKEUP
-	rwnx_unregister_hostwake_irq(usb_dev->dev);
-#endif
 
     kfree(usb_dev->bus_if);
     vfree(usb_dev->usb_tx_buf);
@@ -2458,9 +1492,6 @@ static int aicwf_usb_suspend(struct usb_interface *intf, pm_message_t state)
     struct rwnx_vif *rwnx_vif, *tmp;
         
     AICWFDBG(LOGINFO, "%s enter\r\n", __func__);
-#ifdef CONFIG_WOWLAN
-    rwnx_send_dummy_reboot(usb_dev->rwnx_hw);
-#endif       
     list_for_each_entry_safe(rwnx_vif, tmp, &usb_dev->rwnx_hw->vifs, list) {
         if (rwnx_vif->ndev){
             netif_tx_stop_all_queues(rwnx_vif->ndev);
@@ -2507,9 +1538,6 @@ static int aicwf_usb_reset_resume(struct usb_interface *intf)
 }
 
 static struct usb_device_id aicwf_usb_id_table[] = {
-#ifndef CONFIG_USB_BT
-    {USB_DEVICE(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800)},
-#else
     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8801, 0xff, 0xff, 0xff)},
     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800D81, 0xff, 0xff, 0xff)},
     {USB_DEVICE_AND_INTERFACE_INFO(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800D41, 0xff, 0xff, 0xff)},
@@ -2521,7 +1549,6 @@ static struct usb_device_id aicwf_usb_id_table[] = {
     {USB_DEVICE(USB_VENDOR_ID_AIC, USB_PRODUCT_ID_AIC8800FC_U2)},
     {USB_DEVICE(USB_VENDOR_ID_AIC_V2, USB_PRODUCT_ID_AIC8800FC_U2)},
     {USB_DEVICE(USB_VENDOR_ID_AIC_V2, USB_PRODUCT_ID_AIC8800FC_CUS6)},
-#endif
     {}
 };
 
@@ -2535,11 +1562,7 @@ static struct usb_driver aicwf_usbdrvr = {
     .suspend = aicwf_usb_suspend,
     .resume = aicwf_usb_resume,
     .reset_resume = aicwf_usb_reset_resume,
-#ifdef ANDROID_PLATFORM
-    .supports_autosuspend = 1,
-#else
     .supports_autosuspend = 0,
-#endif
     .disable_hub_initiated_lpm = 1,
 };
 

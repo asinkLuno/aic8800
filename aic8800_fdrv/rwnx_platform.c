@@ -18,25 +18,15 @@
 #include "hal_desc.h"
 #include "rwnx_main.h"
 #include "rwnx_pci.h"
-#ifndef CONFIG_RWNX_FHOST
 #include "ipc_host.h"
-#endif /* !CONFIG_RWNX_FHOST */
 #include "rwnx_msg_tx.h"
 
-#ifdef AICWF_SDIO_SUPPORT
-#include "aicwf_sdio.h"
-#endif
 
-#ifdef AICWF_USB_SUPPORT
 #include "aicwf_usb.h"
-#endif
 #include "md5.h"
 #include "aicwf_compat_8800dc.h"
 #include "aicwf_compat_8800d80.h"
 #include "aicwf_compat_8800d80x2.h"
-#ifdef CONFIG_USE_FW_REQUEST
-#include <linux/firmware.h>
-#endif
 
 
 struct rwnx_plat *g_rwnx_plat = NULL;
@@ -418,120 +408,10 @@ u8 get_region_index(char * name)
 }
 
 
-#ifdef CONFIG_POWER_LIMIT
-#define POWER_LIMIT_INVALID_VAL     POWER_LEVEL_INVALID_VAL
-
-#define POWER_LIMIT_CC_MATCHED_BIT  (0x1U << 0)
-
-#define MAX_2_4G_BW_NUM    2
-#define MAX_5G_BW_NUM      3
-#define MAX_REGION_NUM            5
-
-
-typedef struct
-{
-    u8_l ch_cnt_2g4[MAX_2_4G_BW_NUM];
-    u8_l ch_cnt_5g[MAX_5G_BW_NUM];
-    u8_l ch_num_2g4[MAX_2_4G_BW_NUM][MAC_DOMAINCHANNEL_24G_MAX];
-    u8_l ch_num_5g[MAX_5G_BW_NUM][MAC_DOMAINCHANNEL_5G_MAX];
-    s8_l max_pwr_2g4[MAX_2_4G_BW_NUM][MAC_DOMAINCHANNEL_24G_MAX];
-    s8_l max_pwr_5g[MAX_5G_BW_NUM][MAC_DOMAINCHANNEL_5G_MAX];
-} txpwr_lmt_info_t;
-
-typedef struct
-{
-    u32_l flags;
-    txpwr_lmt_info_t txpwr_lmt[MAX_REGION_NUM];
-} powerlimit_info_t;
-
-powerlimit_info_t powerlimit_info = {0,};
-#endif
-
-#ifndef CONFIG_ROM_PATCH_EN
-
-
-#endif/* !CONFIG_ROM_PATCH_EN */
 
 
 
-#ifdef CONFIG_RWNX_TL4
-/**
- * rwnx_plat_tl4_fw_upload() - Load the requested FW into embedded side.
- *
- * @rwnx_plat: pointer to platform structure
- * @fw_addr: Virtual address where the fw must be loaded
- * @filename: Name of the fw.
- *
- * Load a fw, stored as a hex file, into the specified address
- */
-static int rwnx_plat_tl4_fw_upload(struct rwnx_plat *rwnx_plat, u8* fw_addr,
-                                   char *filename)
-{
-    struct device *dev = rwnx_platform_get_dev(rwnx_plat);
-    const struct firmware *fw;
-    int err = 0;
-    u32 *dst;
-    u8 const *file_data;
-    char typ0, typ1;
-    u32 addr0, addr1;
-    u32 dat0, dat1;
-    int remain;
 
-    err = request_firmware(&fw, filename, dev);
-    if (err) {
-        return err;
-    }
-    file_data = fw->data;
-    remain = fw->size;
-
-    /* Copy the file on the Embedded side */
-    dev_dbg(dev, "\n### Now copy %s firmware, @ = %p\n", filename, fw_addr);
-
-    /* Walk through all the lines of the configuration file */
-    while (remain >= 16) {
-        u32 data, offset;
-
-        if (sscanf(file_data, "%c:%08X %04X", &typ0, &addr0, &dat0) != 3)
-            break;
-        if ((addr0 & 0x01) != 0) {
-            addr0 = addr0 - 1;
-            dat0 = 0;
-        } else {
-            file_data += 16;
-            remain -= 16;
-        }
-        if ((remain < 16) ||
-            (sscanf(file_data, "%c:%08X %04X", &typ1, &addr1, &dat1) != 3) ||
-            (typ1 != typ0) || (addr1 != (addr0 + 1))) {
-            typ1 = typ0;
-            addr1 = addr0 + 1;
-            dat1 = 0;
-        } else {
-            file_data += 16;
-            remain -= 16;
-        }
-
-        if (typ0 == 'C') {
-            offset = 0x00200000;
-            if ((addr1 % 4) == 3)
-                offset += 2*(addr1 - 3);
-            else
-                offset += 2*(addr1 + 1);
-
-            data = dat1 | (dat0 << 16);
-        } else {
-            offset = 2*(addr1 - 1);
-            data = dat0 | (dat1 << 16);
-        }
-        dst = (u32 *)(fw_addr + offset);
-        *dst = data;
-    }
-
-    release_firmware(fw);
-
-    return err;
-}
-#endif
 
 
 #define MD5(x) x[0],x[1],x[2],x[3],x[4],x[5],x[6],x[7],x[8],x[9],x[10],x[11],x[12],x[13],x[14],x[15]
@@ -540,49 +420,6 @@ static int rwnx_plat_tl4_fw_upload(struct rwnx_plat *rwnx_plat, u8* fw_addr,
 static int rwnx_load_firmware(u32 **fw_buf, const char *name, struct device *device)
 {
 
-#ifdef CONFIG_USE_FW_REQUEST
-	const struct firmware *fw = NULL;
-	u32 *dst = NULL;
-	void *buffer=NULL;
-	MD5_CTX md5;
-	unsigned char decrypt[16];
-	int size = 0;
-	int ret = 0;
-
-	AICWFDBG(LOGINFO, "%s: request firmware = %s \n", __func__ ,name);
-
-	ret = request_firmware(&fw, name, NULL);
-
-	if (ret < 0) {
-		AICWFDBG(LOGERROR, "Load %s fail\n", name);
-		release_firmware(fw);
-		return -1;
-	}
-
-	size = fw->size;
-	dst = (u32 *)fw->data;
-
-	if (size <= 0) {
-		AICWFDBG(LOGERROR, "wrong size of firmware file\n");
-		release_firmware(fw);
-		return -1;
-	}
-
-	buffer = vmalloc(size);
-	memset(buffer, 0, size);
-	memcpy(buffer, dst, size);
-
-	*fw_buf = buffer;
-
-	MD5Init(&md5);
-	MD5Update(&md5, (unsigned char *)buffer, size);
-	MD5Final(&md5, decrypt);
-	AICWFDBG(LOGINFO, MD5PINRT, MD5(decrypt));
-
-	release_firmware(fw);
-
-	return size;
-#else
     void *buffer = NULL;
     char *path = NULL;
     struct file *fp = NULL;
@@ -672,7 +509,6 @@ static int rwnx_load_firmware(u32 **fw_buf, const char *name, struct device *dev
 	AICWFDBG(LOGINFO, MD5PINRT, MD5(decrypt));
 
     return size;
-#endif
 }
 
 static void rwnx_restore_firmware(u32 **fw_buf)
@@ -762,62 +598,18 @@ int rwnx_plat_bin_fw_upload_2(struct rwnx_hw *rwnx_hw, u32 fw_addr,
 
 
 
-#ifndef CONFIG_ROM_PATCH_EN
-#if defined(CONFIG_PLATFORM_ALLWINNER) || defined(CONFIG_NANOPI_M4)
-#endif
-#endif
-
-
-#ifndef CONFIG_ROM_PATCH_EN
-#if defined(CONFIG_PLATFORM_ALLWINNER) || defined(CONFIG_NANOPI_M4)
-#endif
-#endif
 
 
 
 
-#ifndef CONFIG_ROM_PATCH_EN
-/**
- * rwnx_plat_fmac_load() - Load FW code
- *
- * @rwnx_hw: Main driver data
- */
-#endif /* !CONFIG_ROM_PATCH_EN */
 
-#if (defined(CONFIG_DPD) && !defined(CONFIG_FORCE_DPD_CALIB))
-int is_file_exist(char* name)
-{
-    char *path = NULL;
-    struct file *fp = NULL;
-    int len;
 
-    path = __getname();
-    if (!path) {
-        AICWFDBG(LOGINFO, "%s getname fail\n", __func__);
-        return -1;
-    }
 
-    len = snprintf(path, FW_PATH_MAX_LEN, "%s/%s", aic_fw_path, name);
-
-    fp = filp_open(path, O_RDONLY, 0);
-    if (IS_ERR(fp)) {
-        __putname(path);
-        fp = NULL;
-        return 0;
-    } else {
-        __putname(path);
-        filp_close(fp, NULL);
-		fp = NULL;
-        return 1;
-    }
-}
-#endif//CONFIG_DPD && !CONFIG_FORCE_DPD_CALIB
 /**
  * rwnx_plat_patch_load() - Load patch code
  *
  * @rwnx_hw: Main driver data
  */
-#ifdef CONFIG_ROM_PATCH_EN
 static int rwnx_plat_patch_load(struct rwnx_hw *rwnx_hw)
 {
     int ret = 0;
@@ -826,9 +618,7 @@ static int rwnx_plat_patch_load(struct rwnx_hw *rwnx_hw)
 
     if(rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800DC ||
         rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800DW){
-#ifndef ANDROID_PLATFORM
         strlcat(aic_fw_path, "/aic8800DC", sizeof(aic_fw_path));
-#endif
         AICWFDBG(LOGINFO, "testmode=%d\n", testmode);
         if (chip_sub_id == 0) {
             if (testmode == FW_NORMAL_MODE) {
@@ -853,8 +643,6 @@ static int rwnx_plat_patch_load(struct rwnx_hw *rwnx_hw)
                     return ret;
                 }
                 aicwf_patch_config_8800dc(rwnx_hw);
-                #ifdef CONFIG_DPD
-                #ifdef CONFIG_FORCE_DPD_CALIB
                 if (1) {
                     AICWFDBG(LOGINFO, "dpd calib & write\n");
                     ret = aicwf_dpd_calib_8800dc(rwnx_hw, &dpd_res);
@@ -863,32 +651,7 @@ static int rwnx_plat_patch_load(struct rwnx_hw *rwnx_hw)
                         return ret;
                     }
                 }
-                #else
-                if (is_file_exist(FW_DPDRESULT_NAME_8800DC) == 1) {
-                    AICWFDBG(LOGINFO, "dpd bin load\n");
-                    ret = aicwf_dpd_result_load_8800dc(rwnx_hw, &dpd_res);
-                    if (ret) {
-                        AICWFDBG(LOGINFO, "load dpd bin fail: %d\n", ret);
-                        return ret;
-                    }
-                    ret = aicwf_dpd_result_apply_8800dc(rwnx_hw, &dpd_res);
-                    if (ret) {
-                        AICWFDBG(LOGINFO, "apply dpd bin fail: %d\n", ret);
-                        return ret;
-                    }
-                }
-                #endif
                 else
-                #elif defined(CONFIG_LOFT_CALIB)
-                if (1) {
-                    AICWFDBG(LOGINFO, "loft calib\n");
-                    ret = aicwf_loft_calib_8800dc(rwnx_hw, &loft_res_local);
-                    if (ret) {
-                        AICWFDBG(LOGINFO, "loft calib fail: %d\n", ret);
-                        return ret;
-                    }
-                } else
-                #endif
                 {
                     ret = aicwf_misc_ram_init_8800dc(rwnx_hw);
                     if (ret) {
@@ -897,8 +660,6 @@ static int rwnx_plat_patch_load(struct rwnx_hw *rwnx_hw)
                     }
                 }
             } else if (testmode == FW_RFTEST_MODE) {
-                #ifdef CONFIG_DPD
-                #ifdef CONFIG_FORCE_DPD_CALIB
                 if (1) {
                     AICWFDBG(LOGINFO, "patch load\n");
                     ret = aicwf_plat_patch_load_8800dc(rwnx_hw);
@@ -914,23 +675,6 @@ static int rwnx_plat_patch_load(struct rwnx_hw *rwnx_hw)
                         return ret;
                     }
                 }
-                #endif/*CONFIG_FORCE_DPD_CALIB*/
-                #elif defined(CONFIG_LOFT_CALIB)
-                {
-                    AICWFDBG(LOGINFO, "patch load\n");
-                    ret = aicwf_plat_patch_load_8800dc(rwnx_hw);
-                    if (ret) {
-                        AICWFDBG(LOGINFO, "load patch bin fail: %d\n", ret);
-                        return ret;
-                    }
-                    AICWFDBG(LOGINFO, "loft calib\n");
-                    ret = aicwf_loft_calib_8800dc(rwnx_hw, &loft_res_local);
-                    if (ret) {
-                        AICWFDBG(LOGINFO, "loft calib fail: %d\n", ret);
-                        return ret;
-                    }
-                }
-                #endif/*CONFIG_DPD*/
                 AICWFDBG(LOGINFO, "%s load rftest bin\n", __func__);
                 ret = aicwf_plat_rftest_load_8800dc(rwnx_hw);
                 if (ret) {
@@ -939,28 +683,6 @@ static int rwnx_plat_patch_load(struct rwnx_hw *rwnx_hw)
                 }
                 /* Note: apply dpd_res after rftest running */
             } else if (testmode == FW_DPDCALIB_MODE) {
-                #if (defined(CONFIG_DPD) && !defined(CONFIG_FORCE_DPD_CALIB))
-                if (is_file_exist(FW_DPDRESULT_NAME_8800DC) == 0) {
-                    AICWFDBG(LOGINFO, "patch load\n");
-                    ret = aicwf_plat_patch_load_8800dc(rwnx_hw);
-                    if (ret) {
-                        AICWFDBG(LOGINFO, "load patch bin fail: %d\n", ret);
-                        return ret;
-                    }
-                    //aicwf_patch_config_8800dc(rwnx_hw);
-                    AICWFDBG(LOGINFO, "dpd calib & write\n");
-                    ret = aicwf_dpd_calib_8800dc(rwnx_hw, &dpd_res);
-                    if (ret) {
-                        AICWFDBG(LOGINFO, "dpd calib fail: %d\n", ret);
-                        return ret;
-                    }
-                    ret = aicwf_dpd_result_write_8800dc((void *)&dpd_res, DPD_RESULT_SIZE_8800DC);
-                    if (ret) {
-                        AICWFDBG(LOGINFO, "file write fail: %d\n", ret);
-                        return ret;
-                    }
-                }
-                #endif
                 return 1; // exit calib mode
             }
         }
@@ -968,7 +690,6 @@ static int rwnx_plat_patch_load(struct rwnx_hw *rwnx_hw)
 
     return ret;
 }
-#endif
 
 
 /**
@@ -980,9 +701,7 @@ static int rwnx_platform_reset(struct rwnx_plat *rwnx_plat)
 {
     u32 regval;
 
-#if defined(AICWF_USB_SUPPORT) || defined(AICWF_SDIO_SUPPORT)
     return 0;
-#endif
 
     /* the doc states that SOFT implies FPGA_B_RESET
      * adding FPGA_B_RESET is clearer */
@@ -1037,8 +756,6 @@ static void* rwnx_term_save_config(struct rwnx_plat *rwnx_plat)
 }
 
 
-#ifndef CONFIG_RWNX_FHOST
-#endif /* !CONFIG_RWNX_FHOST */
 
 int rwnx_atoi2(char *value, int c_len)
 {
@@ -2017,455 +1734,6 @@ void rwnx_plat_userconfig_parsing(char *buffer, int size)
     }
 }
 
-#ifdef CONFIG_POWER_LIMIT
-#define GetLineFromBuffer(buffer)   strsep(&buffer, "\n")
-
-int isAllSpaceOrTab(uint8_t *data, uint8_t size)
-{
-    uint8_t cnt = 0, NumOfSpaceAndTab = 0;
-    while (size > cnt) {
-        if (data[cnt] == ' ' || data[cnt] == '\t' || data[cnt] == '\0')
-            ++NumOfSpaceAndTab;
-        ++cnt;
-    }
-    return size == NumOfSpaceAndTab;
-}
-
-int IsCommentString(char *szStr)
-{
-    if (*szStr == '#' && *(szStr + 1) == ' ')
-        return 1;
-    else
-        return 0;
-}
-
-int ParseQualifiedString(char *In, u32 *Start, char *Out, char LeftQualifier, char RightQualifier)
-{
-    u32 i = 0, j = 0;
-    char c = In[(*Start)++];
-    if (c != LeftQualifier)
-        return 0;
-    i = (*Start);
-    c = In[(*Start)++];
-    while (c != RightQualifier && c != '\0')
-        c = In[(*Start)++];
-    if (c == '\0')
-        return 0;
-    j = (*Start) - 2;
-    strncpy((char *)Out, (const char *)(In + i), j - i + 1);
-    return 1;
-}
-
-int GetU1ByteIntegerFromStringInDecimal(char *Str, u8 *pInt)
-{
-    u16 i = 0;
-    *pInt = 0;
-    while (Str[i] != '\0') {
-        if (Str[i] >= '0' && Str[i] <= '9') {
-            *pInt *= 10;
-            *pInt += (Str[i] - '0');
-        } else
-            return 0;
-        ++i;
-    }
-    return 1;
-}
-int GetS1ByteIntegerFromStringInDecimal(char *str, s8 *val)
-{
-    u8 negative = 0;
-    u16 i = 0;
-    *val = 0;
-    while (str[i] != '\0') {
-        if (i == 0 && (str[i] == '+' || str[i] == '-')) {
-            if (str[i] == '-')
-                negative = 1;
-        } else if (str[i] >= '0' && str[i] <= '9') {
-            *val *= 10;
-            *val += (str[i] - '0');
-        } else
-            return 0;
-        ++i;
-    }
-    if (negative)
-        *val = -*val;
-    return 1;
-}
-
-int8_t rwnx_plat_powerlimit_save(u8_l band, char *channel, u8_l bw, char *limit, char *name)
-{
-	u8 channel_num, powerLimit_val, reg_idx;
-
-	if (GetU1ByteIntegerFromStringInDecimal((char *)channel, &channel_num) == 0
-		|| GetS1ByteIntegerFromStringInDecimal((char *)limit, &powerLimit_val) == 0) {
-		AICWFDBG(LOGERROR, "Illegal index of power limit table [ch %s][val %s]\n", channel, limit);
-		return -1;
-	}
-
-	reg_idx = get_region_index(name);
-
-	if (band == PHY_BAND_2G4) {
-		uint8_t cur_idx = powerlimit_info.txpwr_lmt[reg_idx].ch_cnt_2g4[bw];
-		AICWFDBG(LOGINFO, "reg_idx=%d, band=%d, bw=%d, cur_idx=%d, ch=%s, pwr=%s\n",
-				reg_idx, band, bw, cur_idx, channel, limit);
-		if (cur_idx < MAC_DOMAINCHANNEL_24G_MAX) {
-			powerlimit_info.txpwr_lmt[reg_idx].ch_num_2g4[bw][cur_idx] = channel_num;
-			powerlimit_info.txpwr_lmt[reg_idx].max_pwr_2g4[bw][cur_idx] = powerLimit_val;
-			powerlimit_info.txpwr_lmt[reg_idx].ch_cnt_2g4[bw]++;
-		} else {
-			AICWFDBG(LOGERROR, "band %d chan_cnt reached %d\n", band, MAC_DOMAINCHANNEL_24G_MAX);
-			AICWFDBG(LOGERROR, "channel=%s(%d) powerLimit=%s(%d)\n", channel, channel_num, limit, powerLimit_val);
-		}
-	} else if (band == PHY_BAND_5G) {
-		uint8_t cur_idx = powerlimit_info.txpwr_lmt[reg_idx].ch_cnt_5g[bw];
-		AICWFDBG(LOGINFO, "reg_idx=%d, band=%d, bw=%d, cur_idx=%d, ch=%s, pwr=%s\n",
-				reg_idx, band, bw, cur_idx, channel, limit);
-		if (cur_idx < MAC_DOMAINCHANNEL_5G_MAX) {
-			powerlimit_info.txpwr_lmt[reg_idx].ch_num_5g[bw][cur_idx] = channel_num;
-			powerlimit_info.txpwr_lmt[reg_idx].max_pwr_5g[bw][cur_idx] = powerLimit_val;
-			powerlimit_info.txpwr_lmt[reg_idx].ch_cnt_5g[bw]++;
-		} else {
-			AICWFDBG(LOGERROR, "band %d chan_cnt reached %d\n", band, MAC_DOMAINCHANNEL_5G_MAX);
-			AICWFDBG(LOGERROR, "channel=%s(%d) powerLimit=%s(%d)\n", channel, channel_num, limit, powerLimit_val);
-		}
-	}
-
-	return 0;
-}
-
-
-void rwnx_plat_powerlimit_parsing(char *buffer, int size, char *cc)
-{
-#define LD_STAGE_EXC_MAPPING    0
-#define LD_STAGE_TAB_DEFINE     1
-#define LD_STAGE_TAB_START      2
-#define LD_STAGE_COLUMN_DEFINE  3
-#define LD_STAGE_CH_ROW         4
-
-	uint8_t loadingStage = LD_STAGE_EXC_MAPPING;
-	uint32_t i = 0, forCnt = 0;
-	uint32_t i_cc;
-	char *szLine, *ptmp;
-	char band[10], colNumBuf[10], bandwidth[10];
-	uint8_t colNum = 0, band_cc = 0, bw_cc = 0;
-	char **reg_name = NULL;
-	// clear powerlimit info at first
-	memset((void *)&powerlimit_info, 0, sizeof(powerlimit_info_t));
-	ptmp = buffer;
-	for (szLine = GetLineFromBuffer(ptmp); szLine != NULL; szLine = GetLineFromBuffer(ptmp)) {
-		if (isAllSpaceOrTab(szLine, sizeof(*szLine)))
-			continue;
-		if (IsCommentString(szLine))
-			continue;
-
-		if (loadingStage == LD_STAGE_EXC_MAPPING) {
-			if (szLine[0] == '#' || szLine[1] == '#') {
-				loadingStage = LD_STAGE_TAB_DEFINE;
-			} else {
-				continue;
-			}
-		}
-
-		if (loadingStage == LD_STAGE_TAB_DEFINE) {
-			/* read "##	2.4G" */
-			if (szLine[0] != '#' || szLine[1] != '#')
-				continue;
-
-			/* skip the space */
-			i = 2;
-			while (szLine[i] == ' ' || szLine[i] == '\t')
-				++i;
-
-			szLine[--i] = ' '; /* return the space in front of the regulation info */
-
-			/* Parse the label of the table */
-			memset((void *)band, 0, 10);
-			memset((void *)bandwidth, 0, 10);
-			memset((void *)colNumBuf, 0, 10);
-
-			if (!ParseQualifiedString(szLine, &i, band, ' ', ',')) {
-				AICWFDBG(LOGERROR, "Fail to parse band!\n");
-				goto exit;
-			}
-			if (strncmp(band, "2.4G", 4) == 0) {
-				band_cc = PHY_BAND_2G4;
-			} else if (strncmp(band, "5G", 2) == 0) {
-				band_cc = PHY_BAND_5G;
-			}
-
-			if (!ParseQualifiedString(szLine, &i, bandwidth, ' ', ',')) {
-				AICWFDBG(LOGERROR, "Fail to parse bandwidth!\n");
-				goto exit;
-			}
-			if (strncmp(bandwidth, "20M", 3) == 0)
-				bw_cc = PHY_CHNL_BW_20;
-			else if (strncmp(bandwidth, "40M", 3) == 0)
-				bw_cc = PHY_CHNL_BW_40;
-			else if (strncmp(bandwidth, "80M", 3) == 0)
-				bw_cc = PHY_CHNL_BW_80;
-
-			if (!ParseQualifiedString(szLine, &i, colNumBuf, '#', '#')) {
-				AICWFDBG(LOGERROR, "Fail to parse column number!\n");
-				goto exit;
-			}
-			if (!GetU1ByteIntegerFromStringInDecimal(colNumBuf, &colNum)) {
-			AICWFDBG(LOGERROR, "Column number \"%s\" is not unsigned decimal\n", colNumBuf);
-			goto exit;
-			}
-			if (colNum == 0) {
-				AICWFDBG(LOGERROR, "Column number is 0\n");
-				goto exit;
-			}
-
-			AICWFDBG(LOGINFO, "band=%s, bandwidth=%s, colnum=%d\n", band, bandwidth, colNum);
-			loadingStage = LD_STAGE_TAB_START;
-		} else if (loadingStage == LD_STAGE_TAB_START) {
-			/* read "##	START" */
-			if (szLine[0] != '#' || szLine[1] != '#')
-				continue;
-
-			/* skip the space */
-			i = 2;
-			while (szLine[i] == ' ' || szLine[i] == '\t')
-				++i;
-
-			if (strncmp((u8 *)(szLine + i), "START", 5)) {
-				AICWFDBG(LOGERROR, "Missing \"##   START\" label\n");
-				goto exit;
-			}
-
-			loadingStage = LD_STAGE_COLUMN_DEFINE;
-		} else if (loadingStage == LD_STAGE_COLUMN_DEFINE) {
-			/* read "##  FCC  ETSI" */
-			if (szLine[0] != '#' || szLine[1] != '#')
-				continue;
-
-			/* skip the space */
-			i = 2;
-			while (szLine[i] == ' ' || szLine[i] == '\t')
-				++i;
-
-			reg_name = (char **)kmalloc(sizeof(char *) * colNum, GFP_KERNEL);
-			if (!reg_name) {
-				AICWFDBG(LOGERROR, "reg_name alloc fail\n");
-				goto exit;
-			}
-
-			for (forCnt = 0; forCnt < colNum; ++forCnt) {
-				/* skip the space */
-				while (szLine[i] == ' ' || szLine[i] == '\t')
-					i++;
-				i_cc = i;
-
-				while (szLine[i] != ' ' && szLine[i] != '\t' && szLine[i] != '\0')
-					i++;
-
-				reg_name[forCnt] = (char *)kmalloc(i - i_cc + 1, GFP_KERNEL);
-				if (!reg_name[forCnt]) {
-					AICWFDBG(LOGERROR, "reg_name element alloc fail\n");
-					goto exit;
-				}
-
-				strncpy(reg_name[forCnt], szLine + i_cc, i - i_cc);
-				reg_name[forCnt][i - i_cc] = '\0';
-				AICWFDBG(LOGINFO, "reg_name: %s\n", reg_name[forCnt]);
-
-			}
-
-			loadingStage = LD_STAGE_CH_ROW;
-		} else if (loadingStage == LD_STAGE_CH_ROW) {
-			char channel[10] = {0}, powerLimit[10] = {0};
-			u8 cnt = 0;
-
-			/* the table ends */
-			if (szLine[0] == '#' && szLine[1] == '#') {
-				i = 2;
-				while (szLine[i] == ' ' || szLine[i] == '\t')
-					++i;
-
-				if (strncmp((u8 *)(szLine + i), "END", 3) == 0) {
-					loadingStage = LD_STAGE_TAB_DEFINE;
-					if (reg_name) {
-						for (forCnt = 0; forCnt < colNum; ++forCnt) {
-							if (reg_name[forCnt]) {
-								kfree(reg_name[forCnt]);
-								reg_name[forCnt] = NULL;
-							}
-						}
-						kfree(reg_name);
-						reg_name = NULL;
-					}
-					colNum = 0;
-					continue;
-				} else {
-					AICWFDBG(LOGERROR, "Missing \"##   END\" label\n");
-					goto exit;
-				}
-			}
-
-			if ((szLine[0] != 'c' && szLine[0] != 'C') ||
-				(szLine[1] != 'h' && szLine[1] != 'H')) {
-				AICWFDBG(LOGERROR, "Wrong channel prefix: '%c','%c'(%d,%d)\n", szLine[0], szLine[1], szLine[0], szLine[1]);
-				continue;
-			}
-			i = 2;/* move to the  location behind 'h' */
-
-			/* load the channel number */
-			cnt = 0;
-			while (szLine[i] >= '0' && szLine[i] <= '9') {
-				channel[cnt] = szLine[i];
-				++cnt;
-				++i;
-			}
-
-			for (forCnt = 0; forCnt < colNum; ++forCnt) {
-				/* skip the space between channel number and the power limit value */
-				while (szLine[i] == ' ' || szLine[i] == '\t')
-					++i;
-
-				/* load the power limit value */
-				memset((void *)powerLimit, 0, 10);
-
-				if (szLine[i] == 'N' && szLine[i + 1] == 'A') {
-					/*
-					* means channel not available
-					*/
-					sprintf(powerLimit, "%d", POWER_LIMIT_INVALID_VAL);
-					i += 2;
-				} else if ((szLine[i] >= '0' && szLine[i] <= '9')
-					|| szLine[i] == '+' || szLine[i] == '-') {
-					/* case of dBm value */
-					cnt = 0;
-					while ((szLine[i] >= '0' && szLine[i] <= '9')
-						|| szLine[i] == '+' || szLine[i] == '-'
-					) {
-						powerLimit[cnt] = szLine[i];
-						++cnt;
-						++i;
-					}
-				} else {
-					AICWFDBG(LOGERROR, "Wrong limit expression \"%c%c\"(%d, %d)\n",
-						szLine[i], szLine[i + 1], szLine[i], szLine[i + 1]);
-					goto exit;
-				}
-
-				if (rwnx_plat_powerlimit_save(band_cc, channel, bw_cc, powerLimit, reg_name[forCnt]) < 0)
-					goto exit;
-			}
-		}
-	}
-
-	powerlimit_info.flags |= POWER_LIMIT_CC_MATCHED_BIT;
-exit:
-	if (reg_name) {
-		for (forCnt = 0; forCnt < colNum; ++forCnt) {
-			if (reg_name[forCnt]) {
-				kfree(reg_name[forCnt]);
-				reg_name[forCnt] = NULL;
-			}
-		}
-		kfree(reg_name);
-		reg_name = NULL;
-	}
-
-	return;
-}
-
-
-/// 5G lower bound freq
-#define PHY_FREQ_5G 5000
-
-uint16_t phy_channel_to_freq(uint8_t band, int channel)
-{
-    if ((band == PHY_BAND_2G4) && (channel >= 1) && (channel <= 14)) {
-        if (channel == 14)
-            return 2484;
-        else
-            return 2407 + channel * 5;
-    } else if ((band == PHY_BAND_5G) && (channel >= 1) && (channel <= 165)) {
-        return PHY_FREQ_5G + channel * 5;
-    }
-    return 0;
-}
-
-int8_t get_powerlimit_by_freq(uint8_t band, uint16_t freq, uint8_t r_idx)
-{
-	int8_t ret = POWER_LIMIT_INVALID_VAL;
-	uint8_t idx;
-	if (!(powerlimit_info.flags & POWER_LIMIT_CC_MATCHED_BIT)) {
-		AICWFDBG(LOGERROR, "powerlimit flag not set\n");
-		return ret;
-	}
-
-	if (band == PHY_BAND_2G4) {
-		uint8_t idx_cnt = powerlimit_info.txpwr_lmt[r_idx].ch_cnt_2g4[0];
-		for (idx = 0; idx < idx_cnt; idx++) {
-			int ch_num = powerlimit_info.txpwr_lmt[r_idx].ch_num_2g4[0][idx];
-			uint16_t freq_tmp = phy_channel_to_freq(PHY_BAND_2G4, ch_num);
-			if (freq == freq_tmp) {
-				ret = powerlimit_info.txpwr_lmt[r_idx].max_pwr_2g4[0][idx];
-				AICWFDBG(LOGINFO, "[%d]: ch=%d(freq=%d), pwr=%d\n", idx, ch_num, freq, ret);
-				break;
-			}
-		}
-		if (idx == idx_cnt)
-			AICWFDBG(LOGERROR, "powerlimit search failed: band=%d freq=%d\n", band, freq);
-	} else if (band == PHY_BAND_5G) {
-		uint8_t idx_cnt = powerlimit_info.txpwr_lmt[r_idx].ch_cnt_5g[0];
-		for (idx = 0; idx < idx_cnt; idx++) {
-			int ch_num = powerlimit_info.txpwr_lmt[r_idx].ch_num_5g[0][idx];
-			uint16_t freq_tmp = phy_channel_to_freq(PHY_BAND_5G, ch_num);
-			if (freq == freq_tmp) {
-				ret = powerlimit_info.txpwr_lmt[r_idx].max_pwr_5g[0][idx];
-				AICWFDBG(LOGINFO, "[%d]: ch=%d(freq=%d), pwr=%d\n", idx, ch_num, freq, ret);
-				break;
-			}
-		}
-		if (idx == idx_cnt)
-			AICWFDBG(LOGERROR, "powerlimit search failed: band=%d freq=%d\n", band, freq);
-	}
-    return ret;
-}
-
-int8_t get_powerlimit_by_chnum(uint8_t chnum, uint8_t r_idx, uint8_t bw)
-{
-	int8_t ret = POWER_LIMIT_INVALID_VAL;
-	uint8_t idx;
-	if (!(powerlimit_info.flags & POWER_LIMIT_CC_MATCHED_BIT)) {
-		AICWFDBG(LOGERROR, "powerlimit flag not set\n");
-		return ret;
-	}
-
-	if (chnum <= 14) {
-		uint8_t idx_cnt = powerlimit_info.txpwr_lmt[r_idx].ch_cnt_2g4[bw];
-		for (idx = 0; idx < idx_cnt; idx++) {
-			uint8_t ch_num = powerlimit_info.txpwr_lmt[r_idx].ch_num_2g4[bw][idx];
-			if (chnum == ch_num) {
-				ret = powerlimit_info.txpwr_lmt[r_idx].max_pwr_2g4[bw][idx];
-				AICWFDBG(LOGINFO, "[%d]: ch=%d, pwr=%d\n", idx, ch_num, ret);
-				break;
-			}
-		}
-		if (idx == idx_cnt)
-			AICWFDBG(LOGERROR, "%s powerlimit search failed: chnum=%d, please confirm the center frequency\n",
-					__func__, chnum);
-	} else if (chnum <= 165) {
-		uint8_t idx_cnt = powerlimit_info.txpwr_lmt[r_idx].ch_cnt_5g[bw];
-		for (idx = 0; idx < idx_cnt; idx++) {
-			uint8_t ch_num = powerlimit_info.txpwr_lmt[r_idx].ch_num_5g[bw][idx];
-			if (chnum == ch_num) {
-				ret = powerlimit_info.txpwr_lmt[r_idx].max_pwr_5g[bw][idx];
-				AICWFDBG(LOGINFO, "[%d]: ch=%d, pwr=%d\n", idx, ch_num, ret);
-				break;
-			}
-		}
-		if (idx == idx_cnt)
-			AICWFDBG(LOGERROR, "%s powerlimit search failed: chnum=%d, please confirm the center frequency\n",
-					__func__, chnum);
-	}
-
-	return ret;
-}
-#endif
 
 /**
  * rwnx_plat_userconfig_load  ---Load aic_userconfig.txt
@@ -2475,14 +1743,8 @@ static int rwnx_plat_userconfig_load(struct rwnx_hw *rwnx_hw) {
 
 	if(rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800DC){
 		rwnx_plat_userconfig_load_8800dc(rwnx_hw);
-        #ifdef CONFIG_POWER_LIMIT
-        rwnx_plat_powerlimit_load_8800dcdw(rwnx_hw, PRODUCT_ID_AIC8800DC);
-        #endif
 	}else if(rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800DW){
         rwnx_plat_userconfig_load_8800dw(rwnx_hw);
-        #ifdef CONFIG_POWER_LIMIT
-        rwnx_plat_powerlimit_load_8800dcdw(rwnx_hw, PRODUCT_ID_AIC8800DW);
-        #endif
     }else if(rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D81){
         rwnx_plat_userconfig_load_8800d80(rwnx_hw);
     }else if(rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D81X2 ||
@@ -2510,9 +1772,7 @@ static int rwnx_plat_userconfig_load(struct rwnx_hw *rwnx_hw) {
  */
 int rwnx_platform_on(struct rwnx_hw *rwnx_hw, void *config)
 {
-#ifdef CONFIG_ROM_PATCH_EN
     int ret = 0;
-#endif
 
     struct rwnx_plat *rwnx_plat = rwnx_hw->plat;
 
@@ -2521,19 +1781,11 @@ int rwnx_platform_on(struct rwnx_hw *rwnx_hw, void *config)
     if (rwnx_plat->enabled)
         return 0;
 
-    #ifndef CONFIG_ROM_PATCH_EN
-    #ifdef CONFIG_DOWNLOAD_FW
-    if ((ret = rwnx_plat_fmac_load(rwnx_hw)))
-        return ret;
-    #endif /* !CONFIG_ROM_PATCH_EN */
-    #endif
 
-#ifdef CONFIG_ROM_PATCH_EN
     ret = rwnx_plat_patch_load(rwnx_hw);
     if (ret) {
         return ret;
     }
-#endif
 
     rwnx_plat_userconfig_load(rwnx_hw);
 
@@ -2555,11 +1807,9 @@ int rwnx_platform_on(struct rwnx_hw *rwnx_hw, void *config)
  */
 void rwnx_platform_off(struct rwnx_hw *rwnx_hw, void **config)
 {
-#if defined(AICWF_USB_SUPPORT) || defined(AICWF_SDIO_SUPPORT)
 		tasklet_kill(&rwnx_hw->task);
         rwnx_hw->plat->enabled = false;
         return ;
-#endif
 
     if (!rwnx_hw->plat->enabled) {
         if (config)
@@ -2567,9 +1817,6 @@ void rwnx_platform_off(struct rwnx_hw *rwnx_hw, void **config)
         return;
     }
 
-#ifdef AICWF_PCIE_SUPPORT
-    rwnx_ipc_stop(rwnx_hw);
-#endif
 
     if (config)
         *config = rwnx_term_save_config(rwnx_hw->plat);
@@ -2578,9 +1825,6 @@ void rwnx_platform_off(struct rwnx_hw *rwnx_hw, void **config)
 
     tasklet_kill(&rwnx_hw->task);
 
-#ifdef AICWF_PCIE_SUPPORT
-    rwnx_ipc_deinit(rwnx_hw);
-#endif
 
 
     rwnx_platform_reset(rwnx_hw->plat);
@@ -2607,29 +1851,11 @@ int rwnx_platform_init(struct rwnx_plat *rwnx_plat, void **platform_data)
     rwnx_plat->wait_disconnect_cb = false;
     g_rwnx_plat = rwnx_plat;
 
-#if defined CONFIG_RWNX_FULLMAC
     AICWFDBG(LOGINFO, "%s rwnx_cfg80211_init enter \r\n", __func__);
     ret = rwnx_cfg80211_init(rwnx_plat, platform_data);
     AICWFDBG(LOGINFO, "%s rwnx_cfg80211_init exit \r\n", __func__);
-#if defined(AICWF_USB_SUPPORT) && defined(CONFIG_VENDOR_GPIO)
-    // initialize gpiob2, gpiob3, gpiob5 to output mode and set output to 0
-    rwnx_send_dbg_gpio_init_req(rwnx_plat->usbdev->rwnx_hw, 2, 1, 0);//gpiob 2 = 0
-    rwnx_send_dbg_gpio_init_req(rwnx_plat->usbdev->rwnx_hw, 3, 1, 0);//gpiob 3 = 0
-    rwnx_send_dbg_gpio_init_req(rwnx_plat->usbdev->rwnx_hw, 5, 1, 0);//gpiob 5 = 0
-
-    // read gpiob2
-    //struct dbg_gpio_read_cfm gpio_rd_cfm;
-    //rwnx_send_dbg_gpio_read_req(rwnx_plat->usbdev->rwnx_hw, 2, &gpio_rd_cfm);
-    //AICWFDBG(LOGINFO, "gpio_rd_cfm idx:%d val:%d\n", gpio_rd_cfm.gpio_idx, gpio_rd_cfm.gpio_val);
-
-    // set gpiob2 output to 1
-    //rwnx_send_dbg_gpio_write_req(rwnx_plat->usbdev->rwnx_hw, 2, 1);
-#endif
 
     return ret;
-#elif defined CONFIG_RWNX_FHOST
-    return rwnx_fhost_init(rwnx_plat, platform_data);
-#endif
 }
 
 /**
@@ -2643,11 +1869,7 @@ void rwnx_platform_deinit(struct rwnx_hw *rwnx_hw)
 {
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-#if defined CONFIG_RWNX_FULLMAC
     rwnx_cfg80211_deinit(rwnx_hw);
-#elif defined CONFIG_RWNX_FHOST
-    rwnx_fhost_deinit(rwnx_hw);
-#endif
 }
 
 /**
@@ -2669,24 +1891,15 @@ void rwnx_platform_unregister_drv(void)
 
 struct device *rwnx_platform_get_dev(struct rwnx_plat *rwnx_plat)
 {
-#ifdef AICWF_SDIO_SUPPORT
-	return rwnx_plat->sdiodev->dev;
-#endif
-#ifdef AICWF_USB_SUPPORT
     return rwnx_plat->usbdev->dev;
-#endif
     return &(rwnx_plat->pci_dev->dev);
 }
 
 
-#ifndef CONFIG_RWNX_SDM
 MODULE_FIRMWARE(RWNX_AGC_FW_NAME);
 MODULE_FIRMWARE(RWNX_FCU_FW_NAME);
 MODULE_FIRMWARE(RWNX_LDPC_RAM_NAME);
-#endif
 MODULE_FIRMWARE(RWNX_MAC_FW_NAME);
-#ifndef CONFIG_RWNX_TL4
 MODULE_FIRMWARE(RWNX_MAC_FW_NAME2);
-#endif
 
 

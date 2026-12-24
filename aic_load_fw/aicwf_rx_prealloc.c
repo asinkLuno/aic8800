@@ -6,16 +6,11 @@
 #include "aicwf_rx_prealloc.h"
 #include "aicwf_debug.h"
 
-#ifdef CONFIG_PREALLOC_RX_SKB
 
 struct aicwf_rx_buff_list aic_rx_buff_list;
 
 int aic_rxbuff_num_max = 1000;
-#ifdef CONFIG_PLATFORM_HI
-int aic_rxbuff_size = (4 * 512) * 1;
-#else
 int aic_rxbuff_size = (4 * 512) * 10;
-#endif
 
 int rx_buff_list_ava = 0;
 
@@ -122,5 +117,4 @@ EXPORT_SYMBOL(aicwf_rxbuff_size_get);
 EXPORT_SYMBOL(aicwf_prealloc_rxbuff_alloc);
 EXPORT_SYMBOL(aicwf_prealloc_rxbuff_free);
 
-#endif
 

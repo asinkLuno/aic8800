@@ -206,7 +206,6 @@ struct tx_policy_tbl {
     struct rwnx_power_ctrl_info powerctrlinfos[NX_TX_MAX_RATES];
 };
 
-#ifdef CONFIG_RWNX_FULLMAC
 
 /**
  * struct rwnx_hw_txstatus - Bitfield of confirmation status
@@ -252,9 +251,6 @@ struct tx_cfm_tag
     u16_l timestamp;
     s8_l credits;
     u8_l ampdu_size;
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-    u16_l amsdu_size;
-#endif
     union rwnx_hw_txstatus status;
 };
 
@@ -267,7 +263,6 @@ struct rwnx_hw_txhdr {
     struct tx_cfm_tag cfm;
 };
 
-#endif /* CONFIG_RWNX_FULLMAC */
 
 /* Modem */
 

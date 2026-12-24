@@ -20,13 +20,7 @@
 #include "sdio_host.h"
 #include "rwnx_defs.h"
 #include "rwnx_platform.h"
-#ifdef CONFIG_INGENIC_T20
-#include "mach/jzmmc.h"
-#endif /* CONFIG_INGENIC_T20 */
 
-#ifdef CONFIG_PLATFORM_ALLWINNER
-void platform_wifi_power_off(void);
-#endif
 
 int aicwf_sdio_readb(struct aic_sdio_dev *sdiodev, uint regaddr, u8 *val)
 {
@@ -188,9 +182,6 @@ static void aicwf_sdio_remove(struct sdio_func *func)
     kfree(sdiodev);
     kfree(bus_if);
     sdio_dbg("%s done\n", __func__);
-#ifdef CONFIG_PLATFORM_ALLWINNER
-    platform_wifi_power_off();
-#endif
 }
 
 static int aicwf_sdio_suspend(struct device *dev)
@@ -264,74 +255,10 @@ static struct sdio_driver aicwf_sdio_driver = {
     },
 };
 
-#ifdef CONFIG_NANOPI_M4
-    extern int mmc_rescan_try_freq(struct mmc_host *host, unsigned freq);
-    extern unsigned  aic_max_freqs;
-    extern struct mmc_host* aic_host_drv;
-    extern int __mmc_claim_host(struct mmc_host *host, atomic_t *abort);
-    extern void mmc_release_host(struct mmc_host *host);
-#endif
-#ifdef CONFIG_PLATFORM_ALLWINNER
-extern void sunxi_mmc_rescan_card(unsigned ids);
-extern void sunxi_wlan_set_power(int on);
-extern int sunxi_wlan_get_bus_index(void);
-
-int platform_wifi_power_on(void)
-{
-	int ret=0;
-	int wlan_bus_index=sunxi_wlan_get_bus_index();
-	if(wlan_bus_index < 0)
-		return wlan_bus_index;
-
-	sunxi_wlan_set_power(1);
-	mdelay(1000);
-	sunxi_mmc_rescan_card(wlan_bus_index);
-
-	printk("platform_wifi_power_on");
-
-	return ret;
-}
-
-void platform_wifi_power_off(void)
-{
-	int wlan_bus_index = sunxi_wlan_get_bus_index();
-    if(wlan_bus_index < 0) {
-		printk("no wlan_bus_index\n");
-		return ;
-	}
-	printk("power_off\n");
-	sunxi_wlan_set_power(0);
-    mdelay(100);
-    //sunxi_mmc_rescan_card(wlan_bus_index);
-
-    printk("platform_wifi_power_off");
-}
-#endif
 void aicwf_sdio_register(void)
 {
-#ifdef CONFIG_PLATFORM_NANOPI
-    extern_wifi_set_enable(0);
-    mdelay(200);
-    extern_wifi_set_enable(1);
-    mdelay(200);
-    sdio_reinit();
-#endif /*CONFIG_PLATFORM_NANOPI*/
 
-#ifdef CONFIG_INGENIC_T20
-    jzmmc_manual_detect(1, 1);
-#endif /* CONFIG_INGENIC_T20 */
 
-#ifdef CONFIG_NANOPI_M4
-    if(aic_host_drv->card == NULL){
-        __mmc_claim_host(aic_host_drv,NULL);
-        printk("aic: >>>mmc_rescan_try_freq\n");
-        mmc_rescan_try_freq(aic_host_drv,aic_max_freqs);
-        mmc_release_host(aic_host_drv);
-    }
-#endif
-#ifdef CONFIG_PLATFORM_ALLWINNER
-    platform_wifi_power_on();
-#endif
     if (sdio_register_driver(&aicwf_sdio_driver)) {
 
     } else {
@@ -346,9 +273,6 @@ void aicwf_sdio_exit(void)
 
     sdio_unregister_driver(&aicwf_sdio_driver);
 
-#ifdef CONFIG_PLATFORM_NANOPI
-    extern_wifi_set_enable(0);
-#endif /*CONFIG_PLATFORM_NANOPI*/
     kfree(g_rwnx_plat);
 }
 
@@ -1029,9 +953,7 @@ void aicwf_sdio_hal_irqhandler(struct sdio_func *func)
             pkt = aicwf_sdio_readframes(sdiodev);
         }
     } else {
-	#ifndef CONFIG_PLATFORM_ALLWINNER
         sdio_err("Interrupt but no data\n");
-	#endif
     }
 
     if (pkt)
@@ -1185,9 +1107,6 @@ void *aicwf_sdio_bus_init(struct aic_sdio_dev *sdiodev)
 
     timer_setup(&sdiodev->timer, aicwf_sdio_bus_pwrctl, 0);
     init_completion(&sdiodev->pwrctrl_trgg);
-#ifdef AICWF_SDIO_SUPPORT
-    sdiodev->pwrctl_tsk = kthread_run(aicwf_sdio_pwrctl_thread, sdiodev, "aicwf_pwrctl");
-#endif
     if (IS_ERR(sdiodev->pwrctl_tsk)) {
         sdiodev->pwrctl_tsk = NULL;
     }

@@ -45,46 +45,19 @@ typedef struct {
 #define USER_APM_PRBRSP_OFFLOAD_DISABLE_FLAG    (0x01U << 3)
 #define USER_HE_MU_EDCA_UPDATE_DISABLE_FLAG     (0x01U << 4)
 
-#ifdef CONFIG_POWER_LIMIT
-#define CFG_USER_CHAN_MAX_TXPWR_EN  1
-#else
 #define CFG_USER_CHAN_MAX_TXPWR_EN  0
-#endif
 #define CFG_USER_TX_USE_ANA_F       0
-#ifdef CONFIG_PRBREQ_REPORT
-#define CFG_USER_APM_PRBRSP_OFFLOAD_DISABLE 1
-#else
 #define CFG_USER_APM_PRBRSP_OFFLOAD_DISABLE 0
-#endif
 
 u32 patch_tbl_d80x2[][2] =
 {
-#ifdef CONFIG_PLATFORM_HI
-    {0x021c, 0x04000000},//hs amsdu
-    {0x0220, 0x04000000},//ss amsdu
-    {0x0224, 0x08000a01},//hs aggr
-    {0x0228, 0x08000a01},//ss aggr
-#else
     {0x021c, 0x04000000},//hs amsdu
     {0x0220, 0x04010101},//ss amsdu
     {0x0224, 0x50000a01},//hs aggr
     {0x0228, 0x50000a00},//ss aggr
-#endif
 
-#ifdef CONFIG_FLASH_CALRES
-    {0x0234, 0x0000004F}, // cal_res_stored_in_flash_flags
-#endif
 
     {0x01f0, 0x00000001
-        #if CFG_USER_CHAN_MAX_TXPWR_EN
-        | USER_CHAN_MAX_TXPWR_EN_FLAG
-        #endif
-        #if CFG_USER_TX_USE_ANA_F
-        | USER_TX_USE_ANA_F_FLAG
-        #endif
-        #if CFG_USER_APM_PRBRSP_OFFLOAD_DISABLE
-        | USER_APM_PRBRSP_OFFLOAD_DISABLE_FLAG
-        #endif
     }, // user_ext_flags
 };
 
@@ -99,9 +72,6 @@ u32 syscfg_tbl_masked_8800d80x2[][3] = {
 };
 
 u32 syscfg_tbl_8800d80x2[][2] = {
-    #ifdef CONFIG_PMIC_SETTING
-    {0x70001408, 0x00000000}, // stop wdg
-    #endif /* CONFIG_PMIC_SETTING */
     {0x40500010, 0x00000006},//cpu performance
     {0x40500024, 0x0000001f},
 };
@@ -115,9 +85,7 @@ int aicwf_patch_config_8800d80x2(struct aic_usb_dev *usb_dev)
     u32 rd_patch_addr;
     u32 aic_patch_addr;
     u32 config_base, aic_patch_str_base;
-    #if (NEW_PATCH_BUFFER_MAP)
     u32 patch_buff_addr, patch_buff_base, rd_version_addr, rd_version_val;
-    #endif
     uint32_t start_addr;
     u32 patch_addr;
     u32 patch_cnt = sizeof(patch_tbl_d80x2) / 4 / 2;
@@ -150,7 +118,6 @@ int aicwf_patch_config_8800d80x2(struct aic_usb_dev *usb_dev)
     AICWFDBG(LOGERROR, "%x=%x\n", rd_patch_addr_cfm.memaddr, rd_patch_addr_cfm.memdata);
     aic_patch_str_base = rd_patch_addr_cfm.memdata;
 
-    #if (NEW_PATCH_BUFFER_MAP)
     rd_version_addr = RAM_FMAC_FW_ADDR_8800D80X2 + 0x01C;
     if ((ret = rwnx_send_dbg_mem_read_req(usb_dev, rd_version_addr, &rd_patch_addr_cfm))) {
         AICWFDBG(LOGERROR, "version val[0x%x] rd fail: %d\n", rd_version_addr, ret);
@@ -168,7 +135,6 @@ int aicwf_patch_config_8800d80x2(struct aic_usb_dev *usb_dev)
     AICWFDBG(LOGINFO, "%x=%x\n", rd_patch_addr_cfm.memaddr, rd_patch_addr_cfm.memdata);
     patch_buff_base = rd_patch_addr_cfm.memdata;
     patch_addr = start_addr = patch_buff_base;
-    #endif
 
     if ((ret = rwnx_send_dbg_mem_write_req(usb_dev, AIC_PATCH_ADDR(magic_num), AIC_PATCH_MAGIG_NUM))) {
         AICWFDBG(LOGERROR, "maigic_num[0x%x] write fail: %d\n", AIC_PATCH_ADDR(magic_num), ret);
@@ -344,7 +310,6 @@ static int aicbt_ext_patch_data_load(struct aic_usb_dev *usb_dev, struct aicbt_p
 
 int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
 {
-#ifdef CONFIG_USB_BT
     struct aicbt_patch_table *head = NULL;
     struct aicbt_patch_info_t patch_info = {
         .info_len          = 0,
@@ -360,9 +325,6 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
 
     int i = 0;
 
-#ifdef CONFIG_LOAD_BT_CONF
-    aicbt_parse_config(usb_dev, FW_BT_CONF_NAME_8800D80X2);
-#endif
 
     if (chip_id < CHIP_REV_U05) {
         head = aicbt_patch_table_alloc(usb_dev, FW_PATCH_TABLE_NAME_8800D80X2_U03);
@@ -438,12 +400,10 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
             }
         }
     }
-#endif
 
     if(testmode == FW_NORMAL_MODE){
 
         if (chip_id < CHIP_REV_U05){
-#ifdef CONFIG_USB_BT
             if(rwnx_plat_bin_fw_upload_android(usb_dev, patch_info.addr_adid, FW_ADID_BASE_NAME_8800D80X2_U03)) {
                 return -1;
             }
@@ -460,7 +420,6 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
             }
 
             mdelay(100);
-#endif
 
             if(rwnx_plat_bin_fw_upload_android(usb_dev, RAM_FMAC_FW_ADDR_8800D80X2, FW_BASE_NAME_8800D80X2)) {
                 return -1;
@@ -472,7 +431,6 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
                 return -1;
             }
         }else {
-#ifdef CONFIG_USB_BT
             if(rwnx_plat_bin_fw_upload_android(usb_dev, patch_info.addr_adid, FW_ADID_BASE_NAME_8800D80X2_U05)) {
                 return -1;
             }
@@ -487,7 +445,6 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
             }
 
             mdelay(100);
-#endif
             if(rwnx_plat_bin_fw_upload_android(usb_dev, RAM_FMAC_FW_ADDR_8800D80X2, FW_BASE_NAME_8800D80X2)) {
                 return -1;
             }
@@ -500,7 +457,6 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
         }
     }else if(testmode == FW_TEST_MODE){
         if (chip_id < CHIP_REV_U05){
-#ifdef CONFIG_USB_BT
             if(rwnx_plat_bin_fw_upload_android(usb_dev, patch_info.addr_adid, FW_ADID_BASE_NAME_8800D80X2_U03)) {
                 return -1;
             }
@@ -518,7 +474,6 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
             }
 
             mdelay(100);
-#endif
 
             if(rwnx_plat_bin_fw_upload_android(usb_dev, RAM_FMAC_RF_FW_ADDR_8800D80X2, FW_RF_BASE_NAME_8800D80X2)) {
                 AICWFDBG(LOGERROR,"%s wifi fw download fail \r\n", __func__);
@@ -528,7 +483,6 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
                 return -1;
             }
         } else {
-#ifdef CONFIG_USB_BT
             if(rwnx_plat_bin_fw_upload_android(usb_dev, patch_info.addr_adid, FW_ADID_BASE_NAME_8800D80X2_U05)) {
                 return -1;
             }
@@ -546,7 +500,6 @@ int aicfw_download_fw_8800d80x2(struct aic_usb_dev *usb_dev)
             }
 
             mdelay(100);
-#endif
             if(rwnx_plat_bin_fw_upload_android(usb_dev, RAM_FMAC_RF_FW_ADDR_8800D80X2, FW_RF_BASE_NAME_8800D80X2)) {
              AICWFDBG(LOGERROR,"%s wifi fw download fail \r\n", __func__);
                     return -1;

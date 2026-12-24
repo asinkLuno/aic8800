@@ -23,14 +23,6 @@
 #define IEEE80211_HE_CH_BW_SET_40_AND_80_IN_5G 	1 << 2
 #define IEEE80211_HE_CH_BW_SET_40_IN_2_4G 		1 << 1
 
-#if WIRELESS_EXT < 17
-	#define IW_QUAL_QUAL_INVALID   0x10
-	#define IW_QUAL_LEVEL_INVALID  0x20
-	#define IW_QUAL_NOISE_INVALID  0x40
-	#define IW_QUAL_QUAL_UPDATED   0x1
-	#define IW_QUAL_LEVEL_UPDATED  0x2
-	#define IW_QUAL_NOISE_UPDATED  0x4
-#endif
 
 #define MAX_WPA_IE_LEN (256)
 
@@ -97,7 +89,6 @@ const u16 HE_MCS_DATA_RATE[3][30] = {
 };
 
 
-#if WIRELESS_EXT >= 17
 struct iw_statistics iwstats;
 
 static struct iw_statistics *aicwf_get_wireless_stats(struct net_device *dev)
@@ -131,7 +122,6 @@ static struct iw_statistics *aicwf_get_wireless_stats(struct net_device *dev)
 
 	return &iwstats;
 }
-#endif
 
 
 static int aicwf_get_name(struct net_device *dev,
@@ -262,17 +252,10 @@ static int aicwf_get_range(struct net_device *dev,
 	 * but usually value is -90 ~ -20
 	 */
 	range->max_qual.qual = 100;
-#ifdef CONFIG_SIGNAL_DISPLAY_DBM
-	range->max_qual.level = (u8)-100;
-	range->max_qual.noise = (u8)-100;
-	range->max_qual.updated = IW_QUAL_ALL_UPDATED; /* Updated all three */
-	range->max_qual.updated |= IW_QUAL_DBM;
-#else /* !CONFIG_SIGNAL_DISPLAY_DBM */
 	/* percent values between 0 and 100. */
 	range->max_qual.level = 100;
 	range->max_qual.noise = 100;
 	range->max_qual.updated = IW_QUAL_ALL_UPDATED; /* Updated all three */
-#endif /* !CONFIG_SIGNAL_DISPLAY_DBM */
 
 	/* This should contain the average/typical values of the quality
 	 * indicator. This should be the threshold between a "good" and
@@ -284,18 +267,10 @@ static int aicwf_get_range(struct net_device *dev,
 	 * I expect that people doing the user space apps will feedback
 	 * us on which value we need to put in each driver... */
 	range->avg_qual.qual = 92; /* > 8% missed beacons is 'bad' */
-#ifdef CONFIG_SIGNAL_DISPLAY_DBM
-	/* TODO: Find real 'good' to 'bad' threshold value for RSSI */
-	range->avg_qual.level = (u8)-70;
-	range->avg_qual.noise = 0;
-	range->avg_qual.updated = IW_QUAL_ALL_UPDATED; /* Updated all three */
-	range->avg_qual.updated |= IW_QUAL_DBM;
-#else /* !CONFIG_SIGNAL_DISPLAY_DBM */
 	/* TODO: Find real 'good' to 'bad' threshol value for RSSI */
 	range->avg_qual.level = 30;
 	range->avg_qual.noise = 100;
 	range->avg_qual.updated = IW_QUAL_ALL_UPDATED; /* Updated all three */
-#endif /* !CONFIG_SIGNAL_DISPLAY_DBM */
 
 	range->pm_capa = 0;
 
@@ -328,15 +303,11 @@ static int aicwf_get_range(struct net_device *dev,
 	#define IW_SCAN_CAPA_TIME		0x40
 	*/
 
-#if WIRELESS_EXT > 17
 	range->enc_capa = IW_ENC_CAPA_WPA | IW_ENC_CAPA_WPA2 |
 			  IW_ENC_CAPA_CIPHER_TKIP | IW_ENC_CAPA_CIPHER_CCMP;
-#endif
 
-#ifdef IW_SCAN_CAPA_ESSID /* WIRELESS_EXT > 21 */
 	range->scan_capa = IW_SCAN_CAPA_ESSID | IW_SCAN_CAPA_TYPE | IW_SCAN_CAPA_BSSID |
 		   IW_SCAN_CAPA_CHANNEL | IW_SCAN_CAPA_MODE | IW_SCAN_CAPA_RATE;
-#endif
 
 
 
@@ -420,14 +391,12 @@ static inline char *aicwf_get_iwe_stream_protocol(struct rwnx_hw* rwnx_hw,
 		vht_cap = true;
 	}
 	
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)|| defined(CONFIG_HE_FOR_OLD_KERNEL)
 	/* parsing HE_CAP_IE	 */
 	ie_content = NULL;
 	ie_content = cfg80211_find_ie(WLAN_EID_EXTENSION, payload, scan_re->ind->length);
 	if (ie_content != NULL && ie_content[2] == WLAN_EID_EXT_HE_CAPABILITY){
 		he_cap = true;
 	}
-#endif
 
 	/* Add the protocol name */
 	iwe->cmd = SIOCGIWNAME;
@@ -610,7 +579,6 @@ static inline char *aicwf_get_iwe_stream_rate(struct rwnx_hw* rwnx_hw,
 		//need to counter antenna number for AC
 	}
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)|| defined(CONFIG_HE_FOR_OLD_KERNEL)
 	/* parsing HE_CAP_IE	 */
 	ie_content = NULL;
 	/*0xFF+len+WLAN_EID_EXTENSION+playload */
@@ -632,7 +600,6 @@ static inline char *aicwf_get_iwe_stream_rate(struct rwnx_hw* rwnx_hw,
 		//TO DO:
 		//need to counter antenna number for AX
 	}
-#endif
 
 	if(he_cap == true){
 		if(he_bw == NL80211_CHAN_WIDTH_20){
@@ -923,7 +890,6 @@ static int aicwf_set_scan(struct net_device *dev, struct iw_request_info *a,
 		}
 	}
 
-#if WIRELESS_EXT >= 17
 		if (wrqu->data.length == sizeof(struct iw_scan_req)) {
 			struct iw_scan_req *req = (struct iw_scan_req *)extra;
 
@@ -942,7 +908,6 @@ static int aicwf_set_scan(struct net_device *dev, struct iw_request_info *a,
 			} else if (req->scan_type == IW_SCAN_TYPE_PASSIVE)
 				AICWFDBG(LOGDEBUG,"aic_set_scan, req->scan_type == IW_SCAN_TYPE_PASSIVE\n");
 		}
-#endif
 	if ((ret = rwnx_send_scanu_req(rwnx_hw, rwnx_vif, request))){
         return ret;
 	}
@@ -1159,9 +1124,7 @@ static iw_handler aic_handlers[] = {
 struct iw_handler_def aic_handlers_def = {
 		.standard = aic_handlers,
 		.num_standard = sizeof(aic_handlers) / sizeof(iw_handler),
-#if WIRELESS_EXT >= 17
 		.get_wireless_stats = aicwf_get_wireless_stats,
-#endif
 };
 
 void aicwf_set_wireless_ext( struct net_device *ndev, struct rwnx_hw *rwnx_hw){

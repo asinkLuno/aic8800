@@ -13,12 +13,7 @@
 #ifndef _REG_IPC_APP_H_
 #define _REG_IPC_APP_H_
 
-#ifndef __KERNEL__
-#include <stdint.h>
-#include "arch.h"
-#else
 #include "ipc_compat.h"
-#endif
 #include "reg_access.h"
 
 #define REG_IPC_APP_DECODING_MASK 0x0000007F
@@ -222,15 +217,9 @@ __INLINE void ipc_emb2app_unmask_clearf(void *env, u32 emb2appunmask)
  *  31:00       EMB2APP_STATUS   0x0
  * </pre>
  */
-#ifdef CONFIG_RWNX_OLD_IPC
-#define IPC_EMB2APP_STATUS_ADDR   0x12000014
-#define IPC_EMB2APP_STATUS_OFFSET 0x00000014
-#define IPC_EMB2APP_STATUS_INDEX  0x00000005
-#else
 #define IPC_EMB2APP_STATUS_ADDR   0x1200001C
 #define IPC_EMB2APP_STATUS_OFFSET 0x0000001C
 #define IPC_EMB2APP_STATUS_INDEX  0x00000007
-#endif
 #define IPC_EMB2APP_STATUS_RESET  0x00000000
 
 __INLINE u32 ipc_emb2app_status_get(void *env)

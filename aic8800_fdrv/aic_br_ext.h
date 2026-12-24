@@ -35,11 +35,7 @@
 #define MAC_ARG(x) ((u8 *)(x))[0], ((u8 *)(x))[1], ((u8 *)(x))[2], ((u8 *)(x))[3], ((u8 *)(x))[4], ((u8 *)(x))[5]
 
 
-#ifdef CL_IPV6_PASS
-	#define MAX_NETWORK_ADDR_LEN	17
-#else
 	#define MAX_NETWORK_ADDR_LEN	11
-#endif
 
 struct nat25_network_db_entry {
 	struct nat25_network_db_entry	*next_hash;

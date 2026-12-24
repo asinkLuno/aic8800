@@ -43,9 +43,7 @@ static int __init aic_bluetooth_mod_init(void)
 {
     printk("%s \n", __func__);
     printk("RELEASE DATE:%s \r\n", RELEASE_DATE);
-#ifdef CONFIG_PREALLOC_RX_SKB
     aicwf_prealloc_init();
-#endif
 
     aicsmac_driver_register();
     return 0;
@@ -56,13 +54,9 @@ static void __exit aic_bluetooth_mod_exit(void)
     printk("%s\n", __func__);
     aicwf_usb_exit();
     
-#ifdef CONFIG_PREALLOC_RX_SKB
     aicwf_prealloc_exit();
-#endif
 
-#ifdef CONFIG_PREALLOC_TXQ
     aicwf_prealloc_txq_free();
-#endif
 }
 
 

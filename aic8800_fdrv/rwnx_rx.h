@@ -289,18 +289,10 @@ struct hw_rxhdr {
     u32    flags_is_80211_mpdu: 1;
     u32    flags_is_4addr     : 1;
     u32    flags_new_peer     : 1;
-#if defined(AICWF_SDIO_SUPPORT) || defined(AICWF_USB_SUPPORT)
     u32    flags_user_prio    : 1; // aic: fw not fill any more
     u32    flags_need_reord   : 1;
     u32    flags_upload       : 1;
-#else
-    u32    flags_user_prio    : 3;
-#endif
-#ifndef AICWF_RX_REORDER
-    u32    flags_rsvd0        : 1;
-#else
     u32    is_monitor_vif     : 1;
-#endif
     u32    flags_vif_idx      : 8;    // 0xFF if invalid VIF index
     u32    flags_sta_idx      : 8;    // 0xFF if invalid STA index
     u32    flags_dst_idx      : 8;    // 0xFF if unknown destination STA
@@ -340,14 +332,9 @@ u8 rwnx_unsup_rx_vec_ind(void *pthis, void *hostid);
 u8 rwnx_rxdataind(void *pthis, void *hostid);
 u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv);
 int aicwf_process_rxframes(struct aicwf_rx_priv *rx_priv);
-#ifdef CONFIG_USB_MSG_IN_EP
 int aicwf_process_msg_rxframes(struct aicwf_rx_priv *rx_priv);
-#endif
 
-#ifdef AICWF_ARP_OFFLOAD
 void arpoffload_proc(struct sk_buff *skb, struct rwnx_vif *rwnx_vif);
-#endif
-#ifdef AICWF_RX_REORDER
 struct recv_msdu *reord_rxframe_alloc(spinlock_t *lock, struct list_head *q);
 void reord_rxframe_free(spinlock_t *lock, struct list_head *q, struct list_head *list);
 struct reord_ctrl_info *reord_init_sta( struct aicwf_rx_priv *rx_priv, const u8 *mac_addr);
@@ -358,11 +345,8 @@ void reord_timeout_worker(struct work_struct *work);
 int reord_single_frame_ind(struct aicwf_rx_priv *rx_priv, struct recv_msdu *prframe);
 void reord_timeout_handler (struct timer_list *t);
 
-#endif
 void rwnx_rxdata_process_amsdu(struct rwnx_hw *rwnx_hw, struct sk_buff *skb, u8 vif_idx,
                                         struct sk_buff_head *list);
 
-#ifdef CONFIG_HE_FOR_OLD_KERNEL
-#endif
 
 #endif /* _RWNX_RX_H_ */

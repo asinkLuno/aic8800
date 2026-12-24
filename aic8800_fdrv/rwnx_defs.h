@@ -37,25 +37,11 @@
 #include "rwnx_platform.h"
 #include "rwnx_cmds.h"
 #include "rwnx_compat.h"
-#ifdef CONFIG_FILTER_TCP_ACK
 #include "aicwf_tcp_ack.h"
-#endif
-#ifdef CONFIG_BAND_STEERING
-#include "aicwf_steering.h"
-#endif
 
-#ifdef AICWF_SDIO_SUPPORT
-#include "aicwf_sdio.h"
-#include "sdio_host.h"
-#endif
 
-#ifdef AICWF_USB_SUPPORT
 #include "usb_host.h"
-#endif
 
-#ifdef CONFIG_BR_SUPPORT
-#include "aic_br_ext.h"
-#endif /* CONFIG_BR_SUPPORT */
 
 #define WPI_HDR_LEN    18
 #define WPI_PN_LEN     16
@@ -71,17 +57,10 @@
 #define MAC_ADDR_LEN 6
 
 //because android kernel 5.15 uses kernel 6.0 or 6.1 kernel api
-#ifdef ANDROID_PLATFORM
-#define HIGH_KERNEL_VERSION KERNEL_VERSION(5, 15, 41)
-#define HIGH_KERNEL_VERSION2 KERNEL_VERSION(5, 15, 41)
-#define HIGH_KERNEL_VERSION3 KERNEL_VERSION(5, 15, 104)
-#define HIGH_KERNEL_VERSION4 KERNEL_VERSION(6, 1, 0)
-#else
 #define HIGH_KERNEL_VERSION KERNEL_VERSION(6, 0, 0)
 #define HIGH_KERNEL_VERSION2 KERNEL_VERSION(6, 1, 0)
 #define HIGH_KERNEL_VERSION3 KERNEL_VERSION(6, 3, 0)
 #define HIGH_KERNEL_VERSION4 KERNEL_VERSION(6, 3, 0)
-#endif
 
 #define HIGH_KERNEL_VERSION5 KERNEL_VERSION(7, 0, 0)
 /* 7.2: remain_on_channel gained the rx_addr parameter */
@@ -92,12 +71,10 @@
 
 
 
-#if LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION
 #define IEEE80211_MAX_AMPDU_BUF                             IEEE80211_MAX_AMPDU_BUF_HE
 #define IEEE80211_HE_PHY_CAP6_TRIG_MU_BEAMFORMER_FB         IEEE80211_HE_PHY_CAP6_TRIG_MU_BEAMFORMING_PARTIAL_BW_FB
 #define IEEE80211_HE_PHY_CAP6_TRIG_SU_BEAMFORMER_FB         IEEE80211_HE_PHY_CAP6_TRIG_SU_BEAMFORMING_FB
 #define IEEE80211_HE_PHY_CAP3_RX_HE_MU_PPDU_FROM_NON_AP_STA IEEE80211_HE_PHY_CAP3_RX_PARTIAL_BW_SU_IN_20MHZ_MU
-#endif
 
 #ifndef IEEE80211_MAX_AMPDU_BUF
 #define IEEE80211_MAX_AMPDU_BUF                             0x100
@@ -113,139 +90,10 @@
 #endif
 
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 5, 0) || defined(CONFIG_VHT_FOR_OLD_KERNEL)
-enum nl80211_ac {
-        NL80211_AC_VO,
-        NL80211_AC_VI,
-        NL80211_AC_BE,
-        NL80211_AC_BK,
-        NL80211_NUM_ACS
-};
-#endif
-
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 6, 0) || defined(CONFIG_VHT_FOR_OLD_KERNEL)
-struct ieee80211_vht_operation {
-        u8 vht_op_info_chwidth;
-        u8 vht_op_info_chan_center_freq_seg1_idx;
-        u8 vht_op_info_chan_center_freq_seg2_idx;
-        __le16 vht_basic_mcs_set;
-} __packed;
-#endif
 
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0) || defined(CONFIG_VHT_FOR_OLD_KERNEL)
-#define IEEE80211_RADIOTAP_VHT                                  21
-#define IEEE80211_RADIOTAP_VHT_KNOWN_GI                         0x0004
-#define IEEE80211_RADIOTAP_VHT_KNOWN_BANDWIDTH                  0x0040
 
-#define IEEE80211_RADIOTAP_VHT_FLAG_STBC                        0x01
-#define IEEE80211_RADIOTAP_VHT_FLAG_SGI                         0x04
 
-#define NL80211_FEATURE_CELL_BASE_REG_HINTS              1 << 3
-#define NL80211_FEATURE_P2P_DEVICE_NEEDS_CHANNEL         1 << 4
-#define NL80211_FEATURE_SAE                              1 << 5
-#define NL80211_FEATURE_LOW_PRIORITY_SCAN                1 << 6
-#define NL80211_FEATURE_SCAN_FLUSH                       1 << 7
-#define NL80211_FEATURE_AP_SCAN                          1 << 8
-#define NL80211_FEATURE_VIF_TXPOWER                      1 << 9
-#define NL80211_FEATURE_NEED_OBSS_SCAN                   1 << 10
-#define NL80211_FEATURE_P2P_GO_CTWIN                     1 << 11
-#define NL80211_FEATURE_P2P_GO_OPPPS                     1 << 12
-
-/* 802.11ac VHT Capabilities */
-#define IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_3895                  0x00000000
-#define IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_7991                  0x00000001
-#define IEEE80211_VHT_CAP_MAX_MPDU_LENGTH_11454                 0x00000002
-#define IEEE80211_VHT_CAP_SUPP_CHAN_WIDTH_160MHZ                0x00000004
-#define IEEE80211_VHT_CAP_SUPP_CHAN_WIDTH_160_80PLUS80MHZ       0x00000008
-#define IEEE80211_VHT_CAP_RXLDPC                                0x00000010
-#define IEEE80211_VHT_CAP_SHORT_GI_80                           0x00000020
-#define IEEE80211_VHT_CAP_SHORT_GI_160                          0x00000040
-#define IEEE80211_VHT_CAP_TXSTBC                                0x00000080
-#define IEEE80211_VHT_CAP_RXSTBC_1                              0x00000100
-#define IEEE80211_VHT_CAP_RXSTBC_2                              0x00000200
-#define IEEE80211_VHT_CAP_RXSTBC_3                              0x00000300
-#define IEEE80211_VHT_CAP_RXSTBC_4                              0x00000400
-#define IEEE80211_VHT_CAP_SU_BEAMFORMER_CAPABLE                 0x00000800
-#define IEEE80211_VHT_CAP_SU_BEAMFORMEE_CAPABLE                 0x00001000
-#define IEEE80211_VHT_CAP_BEAMFORMER_ANTENNAS_MAX               0x00006000
-#define IEEE80211_VHT_CAP_SOUNDING_DIMENTION_MAX                0x00030000
-#define IEEE80211_VHT_CAP_MU_BEAMFORMER_CAPABLE                 0x00080000
-#define IEEE80211_VHT_CAP_MU_BEAMFORMEE_CAPABLE                 0x00100000
-#define IEEE80211_VHT_CAP_VHT_TXOP_PS                           0x00200000
-#define IEEE80211_VHT_CAP_HTC_VHT                               0x00400000
-#define IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_SHIFT      23
-#define IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_MASK       \
-                (7 << IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_SHIFT)
-#define IEEE80211_VHT_CAP_VHT_LINK_ADAPTATION_VHT_UNSOL_MFB     0x08000000
-#define IEEE80211_VHT_CAP_VHT_LINK_ADAPTATION_VHT_MRQ_MFB       0x0c000000
-#define IEEE80211_VHT_CAP_RX_ANTENNA_PATTERN                    0x10000000
-#define IEEE80211_VHT_CAP_TX_ANTENNA_PATTERN                    0x20000000
-
-enum ieee80211_vht_mcs_support {
-        IEEE80211_VHT_MCS_SUPPORT_0_7   = 0,
-        IEEE80211_VHT_MCS_SUPPORT_0_8   = 1,
-        IEEE80211_VHT_MCS_SUPPORT_0_9   = 2,
-        IEEE80211_VHT_MCS_NOT_SUPPORTED = 3,
-};
-
-enum nl80211_chan_width {
-        NL80211_CHAN_WIDTH_20_NOHT,
-        NL80211_CHAN_WIDTH_20,
-        NL80211_CHAN_WIDTH_40,
-        NL80211_CHAN_WIDTH_80,
-        NL80211_CHAN_WIDTH_80P80,
-        NL80211_CHAN_WIDTH_160,
-};
-
-struct cfg80211_chan_def {
-        struct ieee80211_channel *chan;
-        enum nl80211_chan_width width;
-        u32 center_freq1;
-        u32 center_freq2;
-};
-
-enum nl80211_mesh_power_mode {
-        NL80211_MESH_POWER_UNKNOWN,
-        NL80211_MESH_POWER_ACTIVE,
-        NL80211_MESH_POWER_LIGHT_SLEEP,
-        NL80211_MESH_POWER_DEEP_SLEEP,
-        __NL80211_MESH_POWER_AFTER_LAST,
-        NL80211_MESH_POWER_MAX = __NL80211_MESH_POWER_AFTER_LAST - 1
-};
-#endif
-
-#ifdef CONFIG_BAND_STEERING
-enum band_type {
-	BAND_ON_24G = 0,
-	BAND_ON_5G = 1,
-	BAND_ON_60G = 2,
-	BAND_ON_6G = 3,
-	BAND_MAX,
-};
-
-enum WIFI_FRAME_TYPE {
-	WIFI_MGT_TYPE  = (0),
-};
-
-enum WIFI_FRAME_SUBTYPE {
-	WIFI_ASSOCREQ       = (0 | WIFI_MGT_TYPE),
-	WIFI_PROBEREQ       = (BIT(6) | WIFI_MGT_TYPE),
-	WIFI_AUTH           = (BIT(7) | BIT(5) | BIT(4) | WIFI_MGT_TYPE),
-};
-
-struct tmp_feature_sta {
-	u8_l sta_idx;
-	u8_l supported_band;
-};
-
-#define MAX_PENDING_PROBES 3
-struct ap_probe_rsp {
-	u8_l da[6];
-	struct work_struct rsp_work;
-	bool in_use;
-};
-#endif
 
 
 
@@ -429,9 +277,6 @@ struct rwnx_vif {
             struct list_head sta_list; /* List of STA connected to the AP */
             struct rwnx_bcn bcn;       /* beacon */
             u8 bcmc_index;             /* Index of the BCMC sta to use */
-            #if (defined CONFIG_HE_FOR_OLD_KERNEL) || (defined CONFIG_VHT_FOR_OLD_KERNEL)
-			u8 aic_index;
-            #endif
             struct rwnx_csa *csa;
 
             struct list_head mpath_list; /* List of Mesh Paths used on this interface */
@@ -439,12 +284,6 @@ struct rwnx_vif {
             bool create_path;            /* Indicate if we are waiting for a MESH_CREATE_PATH_CFM
                                             message */
             int generation;              /* Increased each time the list of Mesh Paths is updated */
-#ifdef CONFIG_BAND_STEERING
-			u8_l tmp_sta_idx;
-			enum band_type band;
-			u32_l freq;
-			bool start;
-#endif
             enum nl80211_mesh_power_mode mesh_pm; /* mesh power save mode currently set in firmware */
             enum nl80211_mesh_power_mode next_mesh_pm; /* mesh power save mode for next peer */
         } ap;
@@ -459,27 +298,6 @@ struct rwnx_vif {
 	u8_l is_p2p_vif;
 	struct apm_probe_sta sta_probe;
 
-    #ifdef CONFIG_BR_SUPPORT
-	spinlock_t			    br_ext_lock;
-	/* unsigned int			macclone_completed; */
-	struct nat25_network_db_entry	*nethash[NAT25_HASH_SIZE];
-	int				pppoe_connection_in_progress;
-	unsigned char			pppoe_addr[MACADDRLEN];
-	unsigned char			scdb_mac[MACADDRLEN];
-	unsigned char			scdb_ip[4];
-	struct nat25_network_db_entry	*scdb_entry;
-	unsigned char			br_mac[MACADDRLEN];
-	unsigned char			br_ip[4];
-
-	struct br_ext_info		ethBrExtInfo;
-    #endif /* CONFIG_BR_SUPPORT */
-#ifdef CONFIG_BAND_STEERING
-	struct workqueue_struct *rsp_wq;
-	struct timer_list steer_timer;
-	struct work_struct steer_work;
-	struct b_steer_priv bsteerpriv;
-	struct ap_probe_rsp pb_pool[MAX_PENDING_PROBES];
-#endif
 
 };
 
@@ -538,21 +356,6 @@ struct rwnx_sta_stats {
     u32 last_chan_tx_busy_time;
 };
 
-#if (defined CONFIG_HE_FOR_OLD_KERNEL) || (defined CONFIG_VHT_FOR_OLD_KERNEL)
-struct aic_sta {
-    u8 sta_idx;            /* Identifier of the station */
-	bool he;               /* Flag indicating if the station supports HE */
-    bool vht;               /* Flag indicating if the station supports VHT */
-
-	struct ieee80211_he_cap_elem he_cap_elem;
-	struct ieee80211_he_mcs_nss_supp he_mcs_nss_supp;
-
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0) || defined(CONFIG_VHT_FOR_OLD_KERNEL)
-	__le32 vht_cap_info;
-	struct ieee80211_vht_mcs_info supp_mcs;
-#endif
-};
-#endif
 
 /*
  * Structure used to save information relative to the managed stations.
@@ -582,13 +385,6 @@ struct rwnx_sta {
     struct rwnx_key key;
     bool valid;             /* Flag indicating if the entry is valid */
     struct rwnx_sta_ps ps;  /* Information when STA is in PS (AP only) */
-#ifdef CONFIG_RWNX_BFMER
-    struct rwnx_bfmer_report *bfm_report;     /* Beamforming report to be used for
-                                                 VHT TX Beamforming */
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    struct rwnx_sta_group_info group_info; /* MU grouping information for the STA */
-#endif /* CONFIG_RWNX_MUMIMO_TX */
-#endif /* CONFIG_RWNX_BFMER */
 
     bool ht;               /* Flag indicating if the station
                                supports HT */
@@ -598,29 +394,12 @@ struct rwnx_sta {
     struct rwnx_tdls tdls; /* TDLS station information */
     struct rwnx_sta_stats stats;
     enum nl80211_mesh_power_mode mesh_pm; /*  link-specific mesh power save mode */
-#ifdef CONFIG_DYNAMIC_PERPWR
-	s8_l rssi_save;
-	s8_l per_pwrloss;
-	struct work_struct per_pwr_work;
-	unsigned long last_jiffies;
-#endif
-#ifdef CONFIG_BAND_STEERING
-	u32_l link_time;
-	s8_l rssi;
-	u8_l support_band;
-#endif
 };
 
 static inline const u8 *rwnx_sta_addr(struct rwnx_sta *rwnx_sta) {
     return rwnx_sta->mac_addr;
 }
 
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-struct rwnx_amsdu_stats {
-    int done;
-    int failed;
-};
-#endif
 
 struct rwnx_stats {
     int cfm_balance[NX_TXQ_CNT];
@@ -629,9 +408,6 @@ struct rwnx_stats {
     int ampdus_rx[IEEE80211_MAX_AMPDU_BUF];
     int ampdus_rx_map[4];
     int ampdus_rx_miss;
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-    struct rwnx_amsdu_stats amsdus[NX_TX_PAYLOAD_MAX];
-#endif
     int amsdus_rx[64];
 };
 
@@ -739,32 +515,19 @@ struct sta_tx_flowctrl {
 struct rwnx_hw {
     struct rwnx_mod_params *mod_params;
     struct device *dev;
-#ifdef AICWF_SDIO_SUPPORT
-    struct aic_sdio_dev *sdiodev;
-#endif
-#ifdef AICWF_USB_SUPPORT
     struct aic_usb_dev *usbdev;
-#endif
     struct wiphy *wiphy;
     struct list_head vifs;
     struct rwnx_vif *vif_table[NX_VIRT_DEV_MAX + NX_REMOTE_STA_MAX]; /* indexed with fw id */
     struct rwnx_sta sta_table[NX_REMOTE_STA_MAX + NX_VIRT_DEV_MAX];
-    #ifdef CONFIG_HE_FOR_OLD_KERNEL
-	struct aic_sta aic_table[NX_REMOTE_STA_MAX + NX_VIRT_DEV_MAX];
-    #endif
     struct rwnx_survey_info survey[SCAN_CHANNEL_MAX];
     struct cfg80211_scan_request *scan_request;
-#ifdef CONFIG_SCHED_SCAN
-    struct cfg80211_sched_scan_request *sched_scan_req;
-#endif
     struct rwnx_chanctx chanctx_table[NX_CHAN_CTXT_CNT];
     u8 cur_chanctx;
 
     u8 monitor_vif; /* FW id of the monitor interface, RWNX_INVALID_VIF if no monitor vif at fw level */
-#ifdef CONFIG_FILTER_TCP_ACK
        /* tcp ack management */
     struct tcp_ack_manage ack_m;
-#endif
     /* RoC Management */
     struct rwnx_roc_elem *roc_elem;             /* Information provided by cfg80211 in its remain on channel request */
     u32 roc_cookie_cnt;                         /* Counter used to identify RoC request sent by cfg80211 */
@@ -784,12 +547,7 @@ struct rwnx_hw {
 
     /* IPC */
     struct ipc_host_env_tag *ipc_env;
-#ifdef AICWF_SDIO_SUPPORT
-    struct sdio_host_env_tag sdio_env;
-#endif
-#ifdef AICWF_USB_SUPPORT
     struct usb_host_env_tag usb_env;
-#endif
 
     struct rwnx_ipc_elem_pool e2amsgs_pool;
     struct rwnx_ipc_elem_pool dbgmsgs_pool;
@@ -806,11 +564,7 @@ struct rwnx_hw {
     struct rwnx_debugfs     debugfs;
     struct rwnx_stats       stats;
 
-#ifdef CONFIG_PREALLOC_TXQ
     struct rwnx_txq *txq;
-#else
-    struct rwnx_txq txq[NX_NB_TXQ];
-#endif
     struct rwnx_hwq hwq[NX_TXQ_CNT];
 
     u64 avail_idx_map;
@@ -823,9 +577,6 @@ struct rwnx_hw {
     /* extended capabilities supported */
     u8 ext_capa[8];
 
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    struct rwnx_mu_info mu;
-#endif
     u8 is_p2p_alive;
     u8 is_p2p_connected;
     struct timer_list p2p_alive_timer;
@@ -849,35 +600,15 @@ struct rwnx_hw {
     struct wakeup_source *ws_tx;
     struct wakeup_source *ws_pwrctrl;
 
-#ifdef CONFIG_SCHED_SCAN
-        bool is_sched_scan;
-#endif//CONFIG_SCHED_SCAN 
 
 	struct sta_tx_flowctrl sta_flowctrl[NX_REMOTE_STA_MAX];
-#ifdef CONFIG_VHT_FOR_OLD_KERNEL
-    struct ieee80211_sta_vht_cap vht_cap_2G;
-    struct ieee80211_sta_vht_cap vht_cap_5G;
-#endif
 
-#ifdef CONFIG_USE_WIRELESS_EXT
 	bool wext_scan;
 	struct completion wext_scan_com;
 	struct list_head wext_scanre_list;
 	char wext_essid[33];
 	int support_freqs[SCAN_CHANNEL_MAX];
 	int support_freqs_number;
-#ifdef CONFIG_DYNAMIC_PWR
-	struct timer_list pwrloss_timer;
-	struct work_struct pwrloss_work;
-	struct rwnx_vif *read_rssi_vif;
-	s8 pwrloss_lvl;
-	u8 sta_rssi_idx;
-#endif
-#endif
-#ifdef CONFIG_BAND_STEERING
-	u8_l iface_idx;
-	struct tmp_feature_sta feature_table[NX_REMOTE_STA_MAX + NX_VIRT_DEV_MAX];
-#endif
 };
 
 u8 *rwnx_build_bcn(struct rwnx_bcn *bcn, struct cfg80211_beacon_data *new);

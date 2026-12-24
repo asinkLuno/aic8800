@@ -17,7 +17,6 @@
 /******************************************************************************
  * Utils functions
  *****************************************************************************/
-#ifdef CONFIG_RWNX_FULLMAC
 const int nx_tid_prio[NX_NB_TID_PER_STA] = {7, 6, 5, 4, 3, 0, 2, 1};
 
 static inline int rwnx_txq_sta_idx(struct rwnx_sta *sta, u8 tid)
@@ -68,7 +67,6 @@ static inline struct rwnx_sta *rwnx_txq_2_sta(struct rwnx_txq *txq)
     return txq->sta;
 }
 
-#endif /* CONFIG_RWNX_FULLMAC */
 
 
 /******************************************************************************
@@ -88,9 +86,7 @@ static inline struct rwnx_sta *rwnx_txq_2_sta(struct rwnx_txq *txq)
  */
 static void rwnx_txq_init(struct rwnx_txq *txq, int idx, u8 status,
                           struct rwnx_hwq *hwq, int tid,
-#ifdef CONFIG_RWNX_FULLMAC
                           struct rwnx_sta *sta, struct net_device *ndev
-#endif
                           )
 {
     int i;
@@ -120,10 +116,6 @@ static void rwnx_txq_init(struct rwnx_txq *txq, int idx, u8 status,
         txq->pkt_pushed[i] = 0;
     txq->push_limit = 0;
     txq->tid = tid;
-#ifdef CONFIG_MAC80211_TXQ
-    txq->nb_ready_mac80211 = 0;
-#endif
-#ifdef CONFIG_RWNX_FULLMAC
     txq->ps_id = LEGACY_PS_ID;
     if (idx < nx_first_vif_txq_idx) {
         int sta_idx = sta->sta_idx;
@@ -138,11 +130,6 @@ static void rwnx_txq_init(struct rwnx_txq *txq, int idx, u8 status,
         txq->ndev_idx = NDEV_NO_TXQ;
     }
     txq->ndev = ndev;
-#ifdef CONFIG_RWNX_AMSDUS_TX
-    txq->amsdu = NULL;
-    txq->amsdu_len = 0;
-#endif /* CONFIG_RWNX_AMSDUS_TX */
-#endif /* CONFIG_RWNX_FULLMAC */
 }
 
 /**
@@ -159,23 +146,11 @@ void rwnx_txq_flush(struct rwnx_hw *rwnx_hw, struct rwnx_txq *txq)
     while((skb = skb_dequeue(&txq->sk_list)) != NULL) {
         struct rwnx_sw_txhdr *sw_txhdr = ((struct rwnx_txhdr *)skb->data)->sw_hdr;
 
-#ifdef CONFIG_RWNX_AMSDUS_TX
-        if (sw_txhdr->desc.host.packet_cnt > 1) {
-            struct rwnx_amsdu_txhdr *amsdu_txhdr;
-            list_for_each_entry(amsdu_txhdr, &sw_txhdr->amsdu.hdrs, list) {
-                //dma_unmap_single(rwnx_hw->dev, amsdu_txhdr->dma_addr,
-                  //               amsdu_txhdr->map_len, DMA_TO_DEVICE);
-                dev_kfree_skb_any(amsdu_txhdr->skb);
-            }
-        }
-#endif
         kmem_cache_free(rwnx_hw->sw_txhdr_cache, sw_txhdr);
         //dma_unmap_single(rwnx_hw->dev, sw_txhdr->dma_addr, sw_txhdr->map_len,
           //               DMA_TO_DEVICE);
 
-#ifdef CONFIG_RWNX_FULLMAC
         dev_kfree_skb_any(skb);
-#endif /* CONFIG_RWNX_FULLMAC */
     }
 }
 
@@ -217,7 +192,6 @@ void rwnx_txq_vif_init(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
     struct rwnx_txq *txq;
     int idx;
 
-#ifdef CONFIG_RWNX_FULLMAC
     txq = rwnx_txq_vif_get(rwnx_vif, NX_BCMC_TXQ_TYPE);
     idx = rwnx_txq_vif_idx(rwnx_vif, NX_BCMC_TXQ_TYPE);
     rwnx_txq_init(txq, idx, status, &rwnx_hw->hwq[RWNX_HWQ_BE], 0,
@@ -228,7 +202,6 @@ void rwnx_txq_vif_init(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
     rwnx_txq_init(txq, idx, status, &rwnx_hw->hwq[RWNX_HWQ_VO], TID_MGT,
                   NULL, rwnx_vif->ndev);
 
-#endif /* CONFIG_RWNX_FULLMAC */
 }
 
 /**
@@ -241,14 +214,12 @@ void rwnx_txq_vif_deinit(struct rwnx_hw * rwnx_hw, struct rwnx_vif *rwnx_vif)
 {
     struct rwnx_txq *txq;
 
-#ifdef CONFIG_RWNX_FULLMAC
     txq = rwnx_txq_vif_get(rwnx_vif, NX_BCMC_TXQ_TYPE);
     rwnx_txq_deinit(rwnx_hw, txq);
 
     txq = rwnx_txq_vif_get(rwnx_vif, NX_UNK_TXQ_TYPE);
     rwnx_txq_deinit(rwnx_hw, txq);
 
-#endif /* CONFIG_RWNX_FULLMAC */
 }
 
 
@@ -271,7 +242,6 @@ void rwnx_txq_sta_init(struct rwnx_hw *rwnx_hw, struct rwnx_sta *rwnx_sta,
     struct rwnx_txq *txq;
     int tid, idx;
 
-#ifdef CONFIG_RWNX_FULLMAC
     struct rwnx_vif *rwnx_vif = rwnx_hw->vif_table[rwnx_sta->vif_idx];
     idx = rwnx_txq_sta_idx(rwnx_sta, 0);
 
@@ -282,7 +252,6 @@ void rwnx_txq_sta_init(struct rwnx_hw *rwnx_hw, struct rwnx_sta *rwnx_sta,
         idx++;
     }
 
-#endif /* CONFIG_RWNX_FULLMAC*/
 }
 
 /**
@@ -301,7 +270,6 @@ void rwnx_txq_sta_deinit(struct rwnx_hw *rwnx_hw, struct rwnx_sta *rwnx_sta)
     }
 }
 
-#ifdef CONFIG_RWNX_FULLMAC
 /**
  * rwnx_txq_unk_vif_init - Initialize TXQ for unknown STA linked to a vif
  *
@@ -409,7 +377,6 @@ void rwnx_txq_tdls_vif_deinit(struct rwnx_vif *rwnx_vif)
 
     rwnx_txq_unk_vif_deinit(rwnx_vif);
 }
-#endif
 
 /******************************************************************************
  * Start/Stop functions
@@ -425,9 +392,6 @@ void rwnx_txq_tdls_vif_deinit(struct rwnx_vif *rwnx_vif)
 void rwnx_txq_add_to_hw_list(struct rwnx_txq *txq)
 {
     if (!(txq->status & RWNX_TXQ_IN_HWQ_LIST)) {
-#ifdef CREATE_TRACE_POINTS
-        trace_txq_add_to_hw(txq);
-#endif
         txq->status |= RWNX_TXQ_IN_HWQ_LIST;
         list_add_tail(&txq->sched_list, &txq->hwq->list);
         txq->hwq->need_processing = true;
@@ -445,9 +409,6 @@ void rwnx_txq_add_to_hw_list(struct rwnx_txq *txq)
 void rwnx_txq_del_from_hw_list(struct rwnx_txq *txq)
 {
     if (txq->status & RWNX_TXQ_IN_HWQ_LIST) {
-#ifdef CREATE_TRACE_POINTS
-        trace_txq_del_from_hw(txq);
-#endif
         txq->status &= ~RWNX_TXQ_IN_HWQ_LIST;
         list_del(&txq->sched_list);
     }
@@ -462,11 +423,6 @@ void rwnx_txq_del_from_hw_list(struct rwnx_txq *txq)
  */
 static inline bool rwnx_txq_skb_ready(struct rwnx_txq *txq)
 {
-#ifdef CONFIG_MAC80211_TXQ
-    if (txq->nb_ready_mac80211 != NOT_MAC80211_TXQ)
-        return ((txq->nb_ready_mac80211 > 0) || !skb_queue_empty(&txq->sk_list));
-    else
-#endif
     return !skb_queue_empty(&txq->sk_list);
 }
 
@@ -486,9 +442,6 @@ void rwnx_txq_start(struct rwnx_txq *txq, u16 reason)
     BUG_ON(txq==NULL);
     if (txq->idx != TXQ_INACTIVE && (txq->status & reason))
     {
-#ifdef CREATE_TRACE_POINTS
-        trace_txq_start(txq, reason);
-#endif
         txq->status &= ~reason;
         if (!rwnx_txq_is_stopped(txq) && rwnx_txq_skb_ready(txq))
             rwnx_txq_add_to_hw_list(txq);
@@ -509,9 +462,6 @@ void rwnx_txq_stop(struct rwnx_txq *txq, u16 reason)
     BUG_ON(txq==NULL);
     if (txq->idx != TXQ_INACTIVE)
     {
-#ifdef CREATE_TRACE_POINTS
-        trace_txq_stop(txq, reason);
-#endif
         txq->status |= reason;
         rwnx_txq_del_from_hw_list(txq);
     }
@@ -536,16 +486,11 @@ void rwnx_txq_stop(struct rwnx_txq *txq, u16 reason)
  * To be called with tx_lock hold
  */
 void rwnx_txq_sta_start(struct rwnx_sta *rwnx_sta, u16 reason
-#ifdef CONFIG_RWNX_FULLMAC
                         , struct rwnx_hw *rwnx_hw
-#endif
                         )
 {
     struct rwnx_txq *txq;
     int tid;
-#ifdef CREATE_TRACE_POINTS
-    trace_txq_sta_start(rwnx_sta->sta_idx);
-#endif
     foreach_sta_txq(rwnx_sta, txq, tid, rwnx_hw) {
         rwnx_txq_start(txq, reason);
     }
@@ -569,9 +514,7 @@ void rwnx_txq_sta_start(struct rwnx_sta *rwnx_sta, u16 reason
  * To be called with tx_lock hold
  */
 void rwnx_txq_sta_stop(struct rwnx_sta *rwnx_sta, u16 reason
-#ifdef CONFIG_RWNX_FULLMAC
                        , struct rwnx_hw *rwnx_hw
-#endif
                        )
 {
     struct rwnx_txq *txq;
@@ -579,21 +522,14 @@ void rwnx_txq_sta_stop(struct rwnx_sta *rwnx_sta, u16 reason
 
     if (!rwnx_sta)
         return;
-#ifdef CREATE_TRACE_POINTS
-    trace_txq_sta_stop(rwnx_sta->sta_idx);
-#endif
     foreach_sta_txq(rwnx_sta, txq, tid, rwnx_hw) {
         rwnx_txq_stop(txq, reason);
     }
 }
 
-#ifdef CONFIG_RWNX_FULLMAC
 void rwnx_txq_tdls_sta_start(struct rwnx_vif *rwnx_vif, u16 reason,
                              struct rwnx_hw *rwnx_hw)
 {
-#ifdef CREATE_TRACE_POINTS
-    trace_txq_vif_start(rwnx_vif->vif_index);
-#endif
     spin_lock_bh(&rwnx_hw->tx_lock);
 
     if (rwnx_vif->sta.tdls_sta)
@@ -601,15 +537,10 @@ void rwnx_txq_tdls_sta_start(struct rwnx_vif *rwnx_vif, u16 reason,
 
     spin_unlock_bh(&rwnx_hw->tx_lock);
 }
-#endif
 
-#ifdef CONFIG_RWNX_FULLMAC
 void rwnx_txq_tdls_sta_stop(struct rwnx_vif *rwnx_vif, u16 reason,
                             struct rwnx_hw *rwnx_hw)
 {
-#ifdef CREATE_TRACE_POINTS
-    trace_txq_vif_stop(rwnx_vif->vif_index);
-#endif
     spin_lock_bh(&rwnx_hw->tx_lock);
 
     if (rwnx_vif->sta.tdls_sta)
@@ -617,9 +548,7 @@ void rwnx_txq_tdls_sta_stop(struct rwnx_vif *rwnx_vif, u16 reason,
 
     spin_unlock_bh(&rwnx_hw->tx_lock);
 }
-#endif
 
-#ifdef CONFIG_RWNX_FULLMAC
 static inline
 void rwnx_txq_vif_for_each_sta(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
                                void (*f)(struct rwnx_sta *, u16, struct rwnx_hw *),
@@ -654,7 +583,6 @@ void rwnx_txq_vif_for_each_sta(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vi
     }
 }
 
-#endif
 
 /**
  * rwnx_txq_vif_start - START TX queues of all STA associated to the vif
@@ -672,12 +600,8 @@ void rwnx_txq_vif_start(struct rwnx_vif *rwnx_vif, u16 reason,
                         struct rwnx_hw *rwnx_hw)
 {
     struct rwnx_txq *txq;
-#ifdef CREATE_TRACE_POINTS
-    trace_txq_vif_start(rwnx_vif->vif_index);
-#endif
     spin_lock_bh(&rwnx_hw->tx_lock);
 
-#ifdef CONFIG_RWNX_FULLMAC
     //Reject if monitor interface
     if (rwnx_vif->wdev.iftype == NL80211_IFTYPE_MONITOR)
         goto end;
@@ -695,7 +619,6 @@ void rwnx_txq_vif_start(struct rwnx_vif *rwnx_vif, u16 reason,
     rwnx_txq_start(txq, reason);
 
 end:
-#endif /* CONFIG_RWNX_FULLMAC */
 
     spin_unlock_bh(&rwnx_hw->tx_lock);
 }
@@ -718,12 +641,8 @@ void rwnx_txq_vif_stop(struct rwnx_vif *rwnx_vif, u16 reason,
     struct rwnx_txq *txq;
 
     //RWNX_DBG(RWNX_FN_ENTRY_STR);
-#ifdef CREATE_TRACE_POINTS
-    trace_txq_vif_stop(rwnx_vif->vif_index);
-#endif
     spin_lock_bh(&rwnx_hw->tx_lock);
 
-#ifdef CONFIG_RWNX_FULLMAC
     //Reject if monitor interface
     if (rwnx_vif->wdev.iftype == NL80211_IFTYPE_MONITOR)
         goto end;
@@ -736,12 +655,10 @@ void rwnx_txq_vif_stop(struct rwnx_vif *rwnx_vif, u16 reason,
     rwnx_txq_stop(txq, reason);
 
 end:
-#endif /* CONFIG_RWNX_FULLMAC*/
 
     spin_unlock_bh(&rwnx_hw->tx_lock);
 }
 
-#ifdef CONFIG_RWNX_FULLMAC
 
 /**
  * rwnx_start_offchan_txq - START TX queue for offchannel frame
@@ -796,7 +713,6 @@ void rwnx_txq_sta_switch_vif(struct rwnx_sta *sta, struct rwnx_vif *old_vif,
         netif_wake_subqueue(txq->ndev, txq->ndev_idx);
     }
 }
-#endif /* CONFIG_RWNX_FULLMAC */
 
 /******************************************************************************
  * TXQ queue/schedule functions
@@ -824,21 +740,14 @@ void rwnx_txq_sta_switch_vif(struct rwnx_sta *sta, struct rwnx_vif *old_vif,
 int rwnx_txq_queue_skb(struct sk_buff *skb, struct rwnx_txq *txq,
                        struct rwnx_hw *rwnx_hw,  bool retry)
 {
-#ifndef CONFIG_ONE_TXQ
     unsigned long flags;
-#endif
 
-#ifdef CONFIG_RWNX_FULLMAC
     if (unlikely(txq->sta && txq->sta->ps.active)) {
         txq->sta->ps.pkt_ready[txq->ps_id]++;
-#ifdef CREATE_TRACE_POINT
-        trace_ps_queue(txq->sta);
-#endif
         if (txq->sta->ps.pkt_ready[txq->ps_id] == 1) {
             rwnx_set_traffic_status(rwnx_hw, txq->sta, true, txq->ps_id);
         }
     }
-#endif
 
     if (!retry) {
         /* add buffer in the sk_list */
@@ -852,35 +761,15 @@ int rwnx_txq_queue_skb(struct sk_buff *skb, struct rwnx_txq *txq,
         txq->last_retry_skb = skb;
         txq->nb_retry++;
     }
-#ifdef CREATE_TRACE_POINTS
-    trace_txq_queue_skb(skb, txq, retry);
-#endif
     /* Flowctrl corresponding netdev queue if needed */
-#ifdef CONFIG_RWNX_FULLMAC
-#ifndef CONFIG_ONE_TXQ
     /* If too many buffer are queued for this TXQ stop netdev queue */
     spin_lock_irqsave(&rwnx_hw->usbdev->tx_flow_lock, flags);
     if ((txq->ndev_idx != NDEV_NO_TXQ) && !rwnx_hw->usbdev->tbusy && ((skb_queue_len(&txq->sk_list) > RWNX_NDEV_FLOW_CTRL_STOP))) {
         txq->status |= RWNX_TXQ_NDEV_FLOW_CTRL;
         netif_stop_subqueue(txq->ndev, txq->ndev_idx);
-#ifdef CREATE_TRACE_POINTS
-        trace_txq_flowctrl_stop(txq);
-#endif
     }
     spin_unlock_irqrestore(&rwnx_hw->usbdev->tx_flow_lock, flags);
 
-#endif /* CONFIG_ONE_TXQ */
-#else /* ! CONFIG_RWNX_FULLMAC */
-
-    if (!retry && ++txq->hwq->len == txq->hwq->len_stop) {
-#ifdef CREATE_TRACE_POINTS
-         trace_hwq_flowctrl_stop(txq->hwq->id);
-#endif
-         ieee80211_stop_queue(rwnx_hw->hw, txq->hwq->id);
-         rwnx_hw->stats.queues_stops++;
-     }
-
-#endif /* CONFIG_RWNX_FULLMAC */
 
     /* add it in the hwq list if not stopped and not yet present */
     if (!rwnx_txq_is_stopped(txq)) {
@@ -911,18 +800,6 @@ void rwnx_txq_confirm_any(struct rwnx_hw *rwnx_hw, struct rwnx_txq *txq,
 {
     int user = 0;
 
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    int group_id;
-
-    user = RWNX_MUMIMO_INFO_POS_ID(sw_txhdr->desc.host.mumimo_info);
-    group_id = RWNX_MUMIMO_INFO_GROUP_ID(sw_txhdr->desc.host.mumimo_info);
-
-    if ((txq->idx != TXQ_INACTIVE) &&
-        (txq->pkt_pushed[user] == 1) &&
-        (txq->status & RWNX_TXQ_STOP_MU_POS))
-        rwnx_txq_start(txq, RWNX_TXQ_STOP_MU_POS);
-
-#endif /* CONFIG_RWNX_MUMIMO_TX */
 
     if (txq->pkt_pushed[user])
         txq->pkt_pushed[user]--;
@@ -938,33 +815,18 @@ static inline
 bool rwnx_txq_take_mu_lock(struct rwnx_hw *rwnx_hw)
 {
     bool res = false;
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    if (rwnx_hw->mod_params->mutx)
-        res = (down_trylock(&rwnx_hw->mu.lock) == 0);
-#endif /* CONFIG_RWNX_MUMIMO_TX */
     return res;
 }
 
 static inline
 void rwnx_txq_release_mu_lock(struct rwnx_hw *rwnx_hw)
 {
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    up(&rwnx_hw->mu.lock);
-#endif /* CONFIG_RWNX_MUMIMO_TX */
 }
 
 static inline
 void rwnx_txq_set_mu_info(struct rwnx_hw *rwnx_hw, struct rwnx_txq *txq,
                           int group_id, int pos)
 {
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    trace_txq_select_mu_group(txq, group_id, pos);
-    if (group_id) {
-        txq->mumimo_info = group_id | (pos << 6);
-        rwnx_mu_set_active_group(rwnx_hw, group_id);
-    } else
-        txq->mumimo_info = 0;
-#endif /* CONFIG_RWNX_MUMIMO_TX */
 }
 
 static inline
@@ -1017,53 +879,6 @@ static inline void skb_queue_extract(struct sk_buff_head *list,
 }
 
 
-#ifdef CONFIG_MAC80211_TXQ
-/**
- * rwnx_txq_mac80211_dequeue - Dequeue buffer from mac80211 txq and
- *                             add them to push list
- *
- * @rwnx_hw: Main driver data
- * @sk_list: List of buffer to push (initialized without lock)
- * @txq: TXQ to dequeue buffers from
- * @max: Max number of buffer to dequeue
- *
- * Dequeue buffer from mac80211 txq, prepare them for transmission and chain them
- * to the list of buffer to push.
- *
- * @return true if no more buffer are queued in mac80211 txq and false otherwise.
- */
-static bool rwnx_txq_mac80211_dequeue(struct rwnx_hw *rwnx_hw,
-                                      struct sk_buff_head *sk_list,
-                                      struct rwnx_txq *txq, int max)
-{
-    struct ieee80211_txq *mac_txq;
-    struct sk_buff *skb;
-    unsigned long mac_txq_len;
-
-    if (txq->nb_ready_mac80211 == NOT_MAC80211_TXQ)
-        return true;
-
-    mac_txq = container_of((void *)txq, struct ieee80211_txq, drv_priv);
-
-    for (; max > 0; max--) {
-        skb = rwnx_tx_dequeue_prep(rwnx_hw, mac_txq);
-        if (skb == NULL)
-            return true;
-
-        __skb_queue_tail(sk_list, skb);
-    }
-
-    /* re-read mac80211 txq current length.
-       It is mainly for debug purpose to trace dropped packet. There is no
-       problems to have nb_ready_mac80211 != actual mac80211 txq length */
-    ieee80211_txq_get_depth(mac_txq, &mac_txq_len, NULL);
-    if (txq->nb_ready_mac80211 > mac_txq_len)
-        trace_txq_drop(txq, txq->nb_ready_mac80211 - mac_txq_len);
-    txq->nb_ready_mac80211 = mac_txq_len;
-
-    return (txq->nb_ready_mac80211 == 0);
-}
-#endif
 
 /**
  * rwnx_txq_get_skb_to_push - Get list of buffer to push for one txq
@@ -1100,13 +915,8 @@ bool rwnx_txq_get_skb_to_push(struct rwnx_hw *rwnx_hw, struct rwnx_hwq *hwq,
 
     if (credits >= nb_ready) {
         skb_queue_splice_init(&txq->sk_list, sk_list_push);
-#ifdef CONFIG_MAC80211_TXQ
-        res = rwnx_txq_mac80211_dequeue(rwnx_hw, sk_list_push, txq, credits - nb_ready);
-        credits = skb_queue_len(sk_list_push);
-#else
         res = true;
         credits = nb_ready;
-#endif
     } else {
         skb_queue_extract(&txq->sk_list, sk_list_push, credits);
 
@@ -1156,45 +966,6 @@ bool rwnx_txq_select_user(struct rwnx_hw *rwnx_hw, bool mu_lock,
                           struct rwnx_txq *txq, struct rwnx_hwq *hwq, int *user)
 {
     int pos = 0;
-#ifdef CONFIG_RWNX_MUMIMO_TX
-    int id, group_id = 0;
-    struct rwnx_sta *sta = rwnx_txq_2_sta(txq);
-
-    /* for sta that belong to no group return immediately */
-    if (!sta || !sta->group_info.cnt)
-        goto end;
-
-    /* If MU is disabled, need to check user */
-    if (!rwnx_hw->mod_params->mutx_on || !mu_lock)
-        goto check_user;
-
-    /* Use the "best" group selected */
-    group_id = sta->group_info.group;
-
-    if (group_id > 0)
-        pos = rwnx_mu_group_sta_get_pos(rwnx_hw, sta, group_id);
-
-  check_user:
-    /* check that we can push on this user position */
-#if CONFIG_USER_MAX == 2
-    id = (pos + 1) & 0x1;
-    if (txq->pkt_pushed[id]) {
-        rwnx_txq_stop(txq, RWNX_TXQ_STOP_MU_POS);
-        return false;
-    }
-
-#else
-    for (id = 0 ; id < CONFIG_USER_MAX ; id++) {
-        if (id != pos && txq->pkt_pushed[id]) {
-            rwnx_txq_stop(txq, RWNX_TXQ_STOP_MU_POS);
-            return false;
-        }
-    }
-#endif
-
-  end:
-    rwnx_txq_set_mu_info(rwnx_hw, txq, group_id, pos);
-#endif /* CONFIG_RWNX_MUMIMO_TX */
 
     *user = pos;
     return true;
@@ -1233,12 +1004,7 @@ void rwnx_hwq_process(struct rwnx_hw *rwnx_hw, struct rwnx_hwq *hwq)
     struct rwnx_txq *txq, *next;
     int user, credit_map = 0;
     bool mu_enable;
-#ifndef CONFIG_ONE_TXQ
     unsigned long flags;
-#endif
-#ifdef CREATE_TRACE_POINTS
-    trace_process_hw_queue(hwq);
-#endif
     hwq->need_processing = false;
 
     mu_enable = rwnx_txq_take_mu_lock(rwnx_hw);
@@ -1250,9 +1016,6 @@ void rwnx_hwq_process(struct rwnx_hw *rwnx_hw, struct rwnx_hwq *hwq)
         struct sk_buff_head sk_list_push;
         struct sk_buff *skb;
         bool txq_empty;
-#ifdef CREATE_TRACE_POINTS
-        trace_process_txq(txq);
-#endif
         /* sanity check for debug */
         BUG_ON(!(txq->status & RWNX_TXQ_IN_HWQ_LIST));
 		if(txq->idx == TXQ_INACTIVE){
@@ -1292,7 +1055,6 @@ void rwnx_hwq_process(struct rwnx_hw *rwnx_hw, struct rwnx_hwq *hwq)
             }
         }
 
-#ifdef CONFIG_RWNX_FULLMAC
         /* Unable to complete PS traffic request because of hwq credit */
         if (txq->push_limit && txq->sta) {
             if (txq->ps_id == LEGACY_PS_ID) {
@@ -1302,7 +1064,6 @@ void rwnx_hwq_process(struct rwnx_hw *rwnx_hw, struct rwnx_hwq *hwq)
             }
             /* for u-apsd need to complete the SP to send EOSP frame */
         }
-#ifndef CONFIG_ONE_TXQ
         /* restart netdev queue if number of queued buffer is below threshold */
 	    spin_lock_irqsave(&rwnx_hw->usbdev->tx_flow_lock, flags);
 		if (unlikely(txq->status & RWNX_TXQ_NDEV_FLOW_CTRL) &&            
@@ -1310,13 +1071,8 @@ void rwnx_hwq_process(struct rwnx_hw *rwnx_hw, struct rwnx_hwq *hwq)
             txq->status &= ~RWNX_TXQ_NDEV_FLOW_CTRL;
 	    if(!rwnx_hw->usbdev->tbusy)
 		netif_wake_subqueue(txq->ndev, txq->ndev_idx);
-#ifdef CREATE_TRACE_POINTS
-            trace_txq_flowctrl_restart(txq);
-#endif
         }
 	spin_unlock_irqrestore(&rwnx_hw->usbdev->tx_flow_lock, flags);
-#endif /* CONFIG_ONE_TXQ */
-#endif /* CONFIG_RWNX_FULLMAC */
     }
 
 

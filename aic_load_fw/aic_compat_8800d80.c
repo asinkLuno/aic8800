@@ -46,53 +46,23 @@ typedef struct {
 #define USER_HE_MU_EDCA_UPDATE_DISABLE_FLAG     (0x01U << 4)
 
 #define CFG_PWROFST_COVER_CALIB     1
-#ifdef CONFIG_POWER_LIMIT
-#define CFG_USER_CHAN_MAX_TXPWR_EN  1
-#else
 #define CFG_USER_CHAN_MAX_TXPWR_EN  0
-#endif
 #define CFG_USER_TX_USE_ANA_F       0
-#ifdef CONFIG_PRBREQ_REPORT
-#define CFG_USER_APM_PRBRSP_OFFLOAD_DISABLE	1
-#else
 #define CFG_USER_APM_PRBRSP_OFFLOAD_DISABLE	0
-#endif
 
 #define CFG_USER_EXT_FLAGS_EN   (CFG_PWROFST_COVER_CALIB || CFG_USER_CHAN_MAX_TXPWR_EN || CFG_USER_TX_USE_ANA_F|| CFG_USER_APM_PRBRSP_OFFLOAD_DISABLE)
 
 u32 patch_tbl_d80[][2] =
 {
-    #ifdef USE_5G
-    {0x00b4, 0xf3010001},
-    #else
     {0x00b4, 0xf3010000},
-    #endif
-#ifdef CONFIG_PLATFORM_HI
-    {0x0170, 0x00010001},//rx aggr counter
-#else
     {0x0170, 0x0001000A},//rx aggr counter
-#endif
 
 #if CFG_USER_EXT_FLAGS_EN
 	{0x0188, 0x00000000
-#if CFG_PWROFST_COVER_CALIB
 		| USER_PWROFST_COVER_CALIB_FLAG
-#endif
-#if CFG_USER_CHAN_MAX_TXPWR_EN
-		| USER_CHAN_MAX_TXPWR_EN_FLAG
-#endif
-#if CFG_USER_TX_USE_ANA_F
-		| USER_TX_USE_ANA_F_FLAG
-#endif
-#if CFG_USER_APM_PRBRSP_OFFLOAD_DISABLE
-		| USER_APM_PRBRSP_OFFLOAD_DISABLE_FLAG
-#endif
 	}, // user_ext_flags
 #endif
 
-#ifdef CONFIG_RADAR_OR_IR_DETECT
-	{0x0019c,0x00000B00},
-#endif
 };
 
 //adap test
@@ -106,9 +76,6 @@ u32 syscfg_tbl_masked_8800d80[][3] = {
 };
 
 u32 syscfg_tbl_8800d80[][2] = {
-    #ifdef CONFIG_PMIC_SETTING
-    {0x70001408, 0x00000000}, // stop wdg
-    #endif /* CONFIG_PMIC_SETTING */
 };
 
 extern int adap_test;
@@ -120,9 +87,7 @@ int aicwf_patch_config_8800d80(struct aic_usb_dev *usb_dev)
     u32 rd_patch_addr;
     u32 aic_patch_addr;
     u32 config_base, aic_patch_str_base;
-    #if (NEW_PATCH_BUFFER_MAP)
     u32 patch_buff_addr, patch_buff_base, rd_version_addr, rd_version_val;
-    #endif
     uint32_t start_addr = 0x001D7000;
     u32 patch_addr = start_addr;
     u32 patch_cnt = sizeof(patch_tbl_d80) / 4 / 2;
@@ -159,7 +124,6 @@ int aicwf_patch_config_8800d80(struct aic_usb_dev *usb_dev)
     AICWFDBG(LOGERROR, "%x=%x\n", rd_patch_addr_cfm.memaddr, rd_patch_addr_cfm.memdata);
     aic_patch_str_base = rd_patch_addr_cfm.memdata;
 
-    #if (NEW_PATCH_BUFFER_MAP)
     if (chip_id == CHIP_REV_U01) {
         rd_version_addr = RAM_FMAC_FW_ADDR_8800D80 + 0x01C;
     } else {
@@ -183,7 +147,6 @@ int aicwf_patch_config_8800d80(struct aic_usb_dev *usb_dev)
         patch_buff_base = rd_patch_addr_cfm.memdata;
         patch_addr = start_addr = patch_buff_base;
     }
-    #endif
 
     if ((ret = rwnx_send_dbg_mem_write_req(usb_dev, AIC_PATCH_ADDR(magic_num), AIC_PATCH_MAGIG_NUM))) {
         AICWFDBG(LOGERROR, "maigic_num[0x%x] write fail: %d\n", AIC_PATCH_ADDR(magic_num), ret);

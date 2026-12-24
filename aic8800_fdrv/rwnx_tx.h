@@ -122,9 +122,6 @@ struct rwnx_sw_txhdr {
     u16 frame_len;
     u16 headroom;
     u64 cookie;                 /* cfg80211 cookie of a mgmt frame (0 if none) */
-#ifdef CONFIG_RWNX_AMSDUS_TX
-    struct rwnx_amsdu amsdu;
-#endif
 	u32 need_cfm;
     struct sk_buff *skb;
 
@@ -170,9 +167,6 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
                          bool dont_wait_for_ack,
                          u64 *cookie);
 #endif /* LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0) */
-#ifdef CONFIG_RWNX_MON_XMIT
-int rwnx_start_monitor_if_xmit(struct sk_buff *skb, struct net_device *dev);
-#endif
 int rwnx_txdatacfm(void *pthis, void *host_id);
 
 struct rwnx_hw;
@@ -194,9 +188,6 @@ int rwnx_dbgfs_print_sta(char *buf, size_t size, struct rwnx_sta *sta,
 void rwnx_txq_credit_update(struct rwnx_hw *rwnx_hw, int sta_idx, u8 tid,
                             s8 update);
 void rwnx_tx_push(struct rwnx_hw *rwnx_hw, struct rwnx_txhdr *txhdr, int flags);
-#ifdef CONFIG_BAND_STEERING
-void rwnx_probersp_work(struct work_struct *work);
-#endif
 
 
 #endif /* _RWNX_TX_H_ */

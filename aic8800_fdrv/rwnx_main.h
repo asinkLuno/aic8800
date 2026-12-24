@@ -43,19 +43,7 @@ struct rwnx_sta *rwnx_retrieve_sta(struct rwnx_hw *rwnx_hw,
                                           __le16 fc, bool ap);
 
 
-#ifdef CONFIG_BAND_STEERING
-void aicwf_steering_work(struct work_struct *work);
-void aicwf_steering_timeout(struct timer_list *t);
-#endif
 
-#ifdef CONFIG_DYNAMIC_PERPWR
-void rssi_update_txpwrloss(struct rwnx_sta *sta, s8_l rssi);
-void aicwf_txpwer_per_sta_worker(struct work_struct *work);
-#endif
 
-#ifdef CONFIG_DYNAMIC_PWR
-void set_txpwrloss_ctrl(struct rwnx_hw *rwnx_hw, s8 value);
-void aicwf_pwrloss_worker(struct work_struct *work);
-#endif
 
 #endif /* _RWNX_MAIN_H_ */

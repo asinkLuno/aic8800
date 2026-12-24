@@ -20,23 +20,12 @@
 #define RWNX_PHY_CONFIG_KARST_NAME      "rwnx_karst.ini"
 #define RWNX_AGC_FW_NAME                "agcram.bin"
 #define RWNX_LDPC_RAM_NAME              "ldpcram.bin"
-#ifdef CONFIG_RWNX_FULLMAC
 #define RWNX_MAC_FW_BASE_NAME           "fmacfw"
-#elif defined CONFIG_RWNX_FHOST
-#define RWNX_MAC_FW_BASE_NAME           "fhostfw"
-#endif /* CONFIG_RWNX_FULLMAC */
 
-#ifdef CONFIG_RWNX_TL4
-#define RWNX_MAC_FW_NAME RWNX_MAC_FW_BASE_NAME".hex"
-#else
 #define RWNX_MAC_FW_NAME  RWNX_MAC_FW_BASE_NAME".ihex"
 #define RWNX_MAC_FW_NAME2 RWNX_MAC_FW_BASE_NAME".bin"
-#endif
 
 #define RWNX_FCU_FW_NAME                "fcuram.bin"
-#if (defined(CONFIG_DPD) && !defined(CONFIG_FORCE_DPD_CALIB))
-#define FW_DPDRESULT_NAME_8800DC        "aic_dpdresult_lite_8800dc.bin"
-#endif
 
 #define POWER_LEVEL_INVALID_VAL     (127)
 
@@ -112,13 +101,8 @@ struct rwnx_hw;
 struct rwnx_plat {
     struct pci_dev *pci_dev;
 
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *sdiodev;
-#endif
 
-#ifdef AICWF_USB_SUPPORT
     struct aic_usb_dev *usbdev;
-#endif
     bool enabled;
     bool wait_disconnect_cb;
 
@@ -167,12 +151,6 @@ uint8_t get_ccode_region(char * ccode);
 u8 get_region_index(char * name);
 
 
-#ifdef CONFIG_POWER_LIMIT
-int8_t rwnx_plat_powerlimit_save(u8_l band, char *channel, u8_l bw, char *limit, char *name);
-void rwnx_plat_powerlimit_parsing(char *buffer, int size, char *cc);
-int8_t get_powerlimit_by_freq(uint8_t band, uint16_t freq, uint8_t r_idx);
-int8_t get_powerlimit_by_chnum(uint8_t chnum, uint8_t r_idx, uint8_t bw);
-#endif
 int rwnx_platform_register_drv(void);
 void rwnx_platform_unregister_drv(void);
 

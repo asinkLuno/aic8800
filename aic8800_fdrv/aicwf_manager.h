@@ -29,12 +29,6 @@
 #define AIC_NL_FRAME_RPT_TYPE            8
 #define AIC_NL_TIME_TICK_TYPE            9
 #define AIC_NL_PRIV_INFO_CMD_TYPE        10
-#ifdef CONFIG_BAND_STEERING
-#define AIC_NL_B_STEER_CMD_TYPE          11
-#define AIC_NL_B_STEER_BLOCK_ADD_TYPE    12
-#define AIC_NL_B_STEER_BLOCK_DEL_TYPE    13
-#define AIC_NL_B_STEER_ROAM_TYPE         14
-#endif
 
 #define AIC_NL_GENERAL_CMD_TYPE          100
 #define AIC_NL_CUSTOMER_TYPE             101

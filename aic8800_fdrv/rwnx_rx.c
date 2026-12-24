@@ -20,15 +20,10 @@
 #include "rwnx_events.h"
 #include "rwnx_compat.h"
 #include "aicwf_txrxif.h"
-#ifdef AICWF_ARP_OFFLOAD
 #include <linux/ip.h>
 #include <linux/udp.h>
 #include "rwnx_msg_tx.h"
-#endif
 #include "rwnx_main.h"
-#ifdef CONFIG_BAND_STEERING
-#include "aicwf_manager.h"
-#endif
 
 #ifndef IEEE80211_MAX_CHAINS
 #define IEEE80211_MAX_CHAINS 4
@@ -70,36 +65,6 @@ struct rwnx_legrate legrates_lut[] = {
 	[15] = { .idx = 5, .rate = 90},
 };
 
-#ifdef CONFIG_BAND_STEERING
-typedef struct _op_class_ {
-	u8_l        op_class;
-	u8_l        band;     /* 0: 2.4g, 1: 5g*/
-} _op_class_;
-
-static const _op_class_ g_op_class[] = {
-	{ 81, BAND_ON_24G },
-	{ 82, BAND_ON_24G },
-	{ 83, BAND_ON_24G },
-	{ 84, BAND_ON_24G },
-	{ 115, BAND_ON_5G },
-	{ 116, BAND_ON_5G },
-	{ 117, BAND_ON_5G },
-	{ 118, BAND_ON_5G },
-	{ 119, BAND_ON_5G },
-	{ 120, BAND_ON_5G },
-	{ 121, BAND_ON_5G },
-	{ 122, BAND_ON_5G },
-	{ 123, BAND_ON_5G },
-	{ 124, BAND_ON_5G },
-	{ 125, BAND_ON_5G },
-	{ 126, BAND_ON_5G },
-	{ 127, BAND_ON_5G },
-	{ 128, BAND_ON_5G }
-};
-
-#define BAND_CAP_2G    BIT(BAND_ON_24G)
-#define BAND_CAP_5G    BIT(BAND_ON_5G)
-#endif
 
 struct vendor_radiotap_hdr {
     u8 oui[3];
@@ -375,7 +340,6 @@ void rwnx_rx_data_skb_resend(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
 		netdev_err(rwnx_vif->ndev, "Failed to copy skb");
 	}
 }
-#ifdef AICWF_RX_REORDER
 static void rwnx_rx_data_skb_forward(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif, struct sk_buff *skb)
 {
 	struct sk_buff *rx_skb;
@@ -389,27 +353,6 @@ static void rwnx_rx_data_skb_forward(struct rwnx_hw *rwnx_hw, struct rwnx_vif *r
 	rwnx_vif->net_stats.rx_bytes += rx_skb->len;
 
     //printk("forward\n");
-#ifdef CONFIG_BR_SUPPORT
-    void *br_port = NULL;
-
-    if (1) {//(check_fwstate(pmlmepriv, WIFI_STATION_STATE | WIFI_ADHOC_STATE) == _TRUE) {
-        /* Insert NAT2.5 RX here! */
-        rcu_read_lock();
-        br_port = rcu_dereference(rwnx_vif->ndev->rx_handler_data);
-        rcu_read_unlock();
-
-        if (br_port) {
-            int nat25_handle_frame(struct rwnx_vif *vif, struct sk_buff *skb);
-
-            if (nat25_handle_frame(rwnx_vif, rx_skb) == -1) {
-                /* priv->ext_stats.rx_data_drops++; */
-                /* DEBUG_ERR("RX DROP: nat25_handle_frame fail!\n"); */
-                /* return FAIL; */
-
-            }
-        }
-    }
-#endif /* CONFIG_BR_SUPPORT */
 
 	rwnx_skb_align_8bytes(rx_skb);
 
@@ -418,30 +361,15 @@ static void rwnx_rx_data_skb_forward(struct rwnx_hw *rwnx_hw, struct rwnx_vif *r
 	REG_SW_SET_PROFILING(rwnx_hw, SW_PROF_IEEE80211RX);
 
 
-#ifdef CONFIG_FILTER_TCP_ACK
 	filter_rx_tcp_ack(rwnx_hw, rx_skb->data, cpu_to_le16(rx_skb->len));
-#endif
 
-	#ifdef CONFIG_RX_NETIF_RECV_SKB //modify by aic
 	local_bh_disable();
 	netif_receive_skb(rx_skb);
 	local_bh_enable();
-	#else
-	if (in_interrupt()) {
-		netif_rx(rx_skb);
-	} else {
-	/*
-	* If the receive is not processed inside an ISR, the softirqd must be woken explicitly to service the NET_RX_SOFTIRQ.
-	* * In 2.6 kernels, this is handledby netif_rx_ni(), but in earlier kernels, we need to do it manually.
-	*/
-		netif_rx_ni(rx_skb);
-	}
-	#endif
 	REG_SW_CLEAR_PROFILING(rwnx_hw, SW_PROF_IEEE80211RX);
 
 	rwnx_hw->stats.last_rx = jiffies;
 }
-#endif
 
 
 static bool rwnx_rx_data_skb(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
@@ -544,63 +472,22 @@ static bool rwnx_rx_data_skb(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
 
         /* forward pkt to upper layer */
         if (forward) {
-#ifdef CONFIG_BR_SUPPORT
-            void *br_port = NULL;
-
-
-            /* Update statistics */
-            rwnx_vif->net_stats.rx_packets++;
-            rwnx_vif->net_stats.rx_bytes += rx_skb->len;
-
-            if (1) {//(check_fwstate(pmlmepriv, WIFI_STATION_STATE | WIFI_ADHOC_STATE) == _TRUE) {
-                /* Insert NAT2.5 RX here! */
-                rcu_read_lock();
-                br_port = rcu_dereference(rwnx_vif->ndev->rx_handler_data);
-                rcu_read_unlock();
-
-                if (br_port) {
-                    int nat25_handle_frame(struct rwnx_vif *vif, struct sk_buff *skb);
-
-                    if (nat25_handle_frame(rwnx_vif, rx_skb) == -1) {
-                        /* priv->ext_stats.rx_data_drops++; */
-                        /* DEBUG_ERR("RX DROP: nat25_handle_frame fail!\n"); */
-                        /* return FAIL; */
-                    }
-                }
-            }
-#endif /* CONFIG_BR_SUPPORT */
 
 		rwnx_skb_align_8bytes(rx_skb);
 
         rx_skb->protocol = eth_type_trans(rx_skb, rwnx_vif->ndev);
 
-#ifdef AICWF_ARP_OFFLOAD
             if(RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_STATION || RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_P2P_CLIENT)
                 arpoffload_proc(rx_skb, rwnx_vif);
-#endif
             memset(rx_skb->cb, 0, sizeof(rx_skb->cb));
             REG_SW_SET_PROFILING(rwnx_hw, SW_PROF_IEEE80211RX);
 
 
-#ifdef CONFIG_FILTER_TCP_ACK
             filter_rx_tcp_ack(rwnx_hw, rx_skb->data, cpu_to_le16(rx_skb->len));
-#endif
 
-            #ifdef CONFIG_RX_NETIF_RECV_SKB //modify by aic
             local_bh_disable();
             netif_receive_skb(rx_skb);
             local_bh_enable();
-            #else
-            if (in_interrupt()) {
-                netif_rx(rx_skb);
-            } else {
-            /*
-            * If the receive is not processed inside an ISR, the softirqd must be woken explicitly to service the NET_RX_SOFTIRQ.
-            * * In 2.6 kernels, this is handledby netif_rx_ni(), but in earlier kernels, we need to do it manually.
-            */
-                netif_rx_ni(rx_skb);
-            }
-            #endif
             REG_SW_CLEAR_PROFILING(rwnx_hw, SW_PROF_IEEE80211RX);
 
             rwnx_hw->stats.last_rx = jiffies;
@@ -610,85 +497,7 @@ static bool rwnx_rx_data_skb(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
     return forward;
 }
 
-#ifdef CONFIG_HE_FOR_OLD_KERNEL
 
-#endif
-
-#ifdef CONFIG_BAND_STEERING
-static void handle_op_class_band(struct tmp_feature_sta *f_sta, const u8 *ie, int ie_len)
-{
-    int op_num, i, j;
-    u8 op_class;
-
-    if (!ie) {
-        return;
-    }
-
-    op_num = ie[1];
-    for (i = 0; i < op_num; i++) {
-        op_class = ie[i + 2];
-        for (j = 0; j < ARRAY_SIZE(g_op_class); j++) {
-            if (op_class == g_op_class[j].op_class) {
-                switch (g_op_class[j].band) {
-                case BAND_ON_24G:
-                    f_sta->supported_band |= BAND_CAP_2G;
-                    break;
-                case BAND_ON_5G:
-                    f_sta->supported_band |= BAND_CAP_5G;
-                    break;
-                default:
-                    break;
-                }
-                break;
-            }
-        }
-    }
-}
-
-static void set_band_by_freq(struct tmp_feature_sta *f_sta, u16 freq)
-{
-    if (freq >= 5180) {
-        f_sta->supported_band |= BAND_CAP_5G;
-    } else {
-        f_sta->supported_band |= BAND_CAP_2G;
-    }
-}
-
-static void handle_assoc_request(struct rwnx_vif *rwnx_vif,
-                               struct tmp_feature_sta *f_sta,
-                               struct ieee80211_mgmt *mgmt,
-                               struct sk_buff *skb,
-                               struct rx_vector_1 *rxvect,
-                               struct hw_rxhdr *hw_rxhdr,
-                               bool is_reassoc)
-{
-    const u8 *ie;
-    u8 *variable_field;
-    size_t variable_len;
-
-    aicwf_nl_send_frame_rpt_msg(rwnx_vif, WIFI_ASSOCREQ, mgmt->sa, rxvect->rssi1);
-    f_sta->sta_idx = rwnx_vif->ap.tmp_sta_idx;
-
-    if (is_reassoc) {
-        variable_field = mgmt->u.reassoc_req.variable;
-    } else {
-        variable_field = mgmt->u.assoc_req.variable;
-    }
-    variable_len = skb->len - (variable_field - skb->data);
-
-    ie = cfg80211_find_ie(WLAN_EID_SUPPORTED_REGULATORY_CLASSES,
-                         variable_field, variable_len);
-
-    if (ie) {
-        handle_op_class_band(f_sta, ie, variable_len);
-        AICWFDBG(LOGINFO, "%s usb %sassoc supported_band: %u\n", __func__,
-              is_reassoc ? "re" : "", f_sta->supported_band);
-    } else {
-        AICWFDBG(LOGINFO, "%s usb %sassoc no find op_class\n", __func__, is_reassoc ? "re" : "");
-        set_band_by_freq(f_sta, hw_rxhdr->phy_info.phy_prim20_freq);
-    }
-}
-#endif
 
 /**
  * rwnx_rx_mgmt - Process one 802.11 management frame
@@ -705,101 +514,12 @@ static void rwnx_rx_mgmt(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
 {
     struct ieee80211_mgmt *mgmt = (struct ieee80211_mgmt *)skb->data;
     struct rx_vector_1 *rxvect = &hw_rxhdr->hwvect.rx_vect1;
-#ifdef CONFIG_HE_FOR_OLD_KERNEL
-	struct ieee80211_he_cap_elem *he;
-	struct ieee80211_he_mcs_nss_supp *he_mcs;
-#endif
 
 	//printk("rwnx_rx_mgmt\n");
 	if(skb->data[0]!=0x80 && skb->data[0] != 0x40)
 		AICWFDBG(LOGDEBUG,"rxmgmt:%x,%x\n", skb->data[0], skb->data[1]);
 
-#ifdef CONFIG_BAND_STEERING
-	bool queued = false;
-	struct tmp_feature_sta *f_sta = &rwnx_hw->feature_table[rwnx_vif->ap.tmp_sta_idx];
-	if (RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_AP) {
 
-		if (ieee80211_is_assoc_req(mgmt->frame_control)) {
-			handle_assoc_request(rwnx_vif, f_sta, mgmt, skb, rxvect, hw_rxhdr, false);
-		} else if (ieee80211_is_reassoc_req(mgmt->frame_control)) {
-			handle_assoc_request(rwnx_vif, f_sta, mgmt, skb, rxvect, hw_rxhdr, true);
-		}
-
-		if (ieee80211_is_auth(mgmt->frame_control)) {
-			aicwf_nl_send_frame_rpt_msg(rwnx_vif, WIFI_AUTH, mgmt->sa, rxvect->rssi1);
-		}
-
-		if (ieee80211_is_probe_req(mgmt->frame_control)) {
-			if (!rwnx_vif->ap.start)
-				return;
-			aicwf_nl_send_frame_rpt_msg(rwnx_vif, WIFI_PROBEREQ, mgmt->sa, rxvect->rssi1);
-			AICWFDBG(LOGSTEER, "usb rx p_req: %pM\n", mgmt->sa);
-			for (int i = 0; i < MAX_PENDING_PROBES; i++) {
-				if (!rwnx_vif->pb_pool[i].in_use) {
-					rwnx_vif->pb_pool[i].in_use = true;
-					memcpy(rwnx_vif->pb_pool[i].da, mgmt->sa, 6);
-					queue_work(rwnx_vif->rsp_wq, &rwnx_vif->pb_pool[i].rsp_work);
-					queued = true;
-					break;
-				}
-			}
-			if (!queued)
-				AICWFDBG(LOGERROR, "usb probe_rsp pool full, drop %pM\n", mgmt->sa);
-			return;
-		}
-
-	}
-#endif
-
-#if (defined CONFIG_HE_FOR_OLD_KERNEL) || (defined CONFIG_VHT_FOR_OLD_KERNEL)
-	struct aic_sta *sta = &rwnx_hw->aic_table[rwnx_vif->ap.aic_index];
-	const u8* ie;
-	u32 len;
-
-    if (ieee80211_is_assoc_req(mgmt->frame_control) && rwnx_vif->wdev.iftype == NL80211_IFTYPE_AP) {
-        printk("ASSOC_REQ: sta_idx %d MAC %pM\n", rwnx_vif->ap.aic_index, mgmt->sa);
-        sta->sta_idx = rwnx_vif->ap.aic_index;
-        len = skb->len - (mgmt->u.assoc_req.variable - skb->data);
-
-        #ifdef CONFIG_HE_FOR_OLD_KERNEL
-        ie = cfg80211_find_ext_ie(WLAN_EID_EXT_HE_CAPABILITY, mgmt->u.assoc_req.variable, len);
-        if (ie && ie[1] >= sizeof(*he) + 1) {
-            printk("assoc_req: find he\n");
-			he = (struct ieee80211_he_cap_elem *)(ie+3);
-			he_mcs = (struct ieee80211_he_mcs_nss_supp *)((u8 *)he + sizeof(*he));
-			memcpy(&sta->he_cap_elem,ie+3,sizeof(struct ieee80211_he_cap_elem));
-
-			sta->he_mcs_nss_supp.rx_mcs_80 = he_mcs->rx_mcs_80;
-			sta->he_mcs_nss_supp.tx_mcs_80 = he_mcs->tx_mcs_80;
-            sta->he = true;
-        }
-        else {
-            printk("assoc_req: no find he\n");
-            sta->he = false;
-        }
-        #endif
-
-        #ifdef CONFIG_VHT_FOR_OLD_KERNEL
-        struct ieee80211_vht_cap *vht;
-        ie = cfg80211_find_ie(WLAN_EID_VHT_CAPABILITY, mgmt->u.assoc_req.variable, len);
-        if (ie && ie[1] >= sizeof(*vht)) {
-            printk("assoc_req: find vht\n");
-			memcpy(&sta->vht_cap_info,ie+2,4);
-			memcpy(&sta->supp_mcs,ie+2+4,sizeof(struct ieee80211_vht_mcs_info));
-            sta->vht = true;
-        } else {
-            printk("assoc_req: no find vht\n");
-            sta->vht = false;
-        }
-        #endif
-    }
-    if (ieee80211_is_deauth(mgmt->frame_control) && rwnx_vif->wdev.iftype == NL80211_IFTYPE_AP) {
-        printk("DEAUTH: sta_idx %d MAC %pM reason:%x\n", rwnx_vif->ap.aic_index, mgmt->sa, mgmt->u.deauth.reason_code);
-    }
-    if (ieee80211_is_disassoc(mgmt->frame_control) && rwnx_vif->wdev.iftype == NL80211_IFTYPE_AP) {
-        printk("DISASSOC: sta_idx %d MAC %pM reason:%x\n", rwnx_vif->ap.aic_index, mgmt->sa, mgmt->u.disassoc.reason_code);
-    }
-#endif
 
     /*if (ieee80211_is_mgmt(mgmt->frame_control) &&
         (skb->len <= 24 || skb->len > 768)) {
@@ -859,10 +579,6 @@ static void rwnx_rx_mgmt_any(struct rwnx_hw *rwnx_hw, struct sk_buff *skb,
 {
     struct rwnx_vif *rwnx_vif;
     int vif_idx = hw_rxhdr->flags_vif_idx;
-#ifdef CREATE_TRACE_POINTS
-    trace_mgmt_rx(hw_rxhdr->phy_info.phy_prim20_freq, vif_idx,
-                  hw_rxhdr->flags_sta_idx, (struct ieee80211_mgmt *)skb->data);
-#endif
 
     if (vif_idx == RWNX_INVALID_VIF) {
         list_for_each_entry(rwnx_vif, &rwnx_hw->vifs, list) {
@@ -1306,9 +1022,7 @@ static int rwnx_rx_monitor(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
     skb->pkt_type = PACKET_OTHERHOST;
     skb->protocol = htons(ETH_P_802_2);
 
-#ifdef CONFIG_FILTER_TCP_ACK
     filter_rx_tcp_ack(rwnx_hw, skb->data, cpu_to_le16(skb->len));
-#endif
 
     local_bh_disable();
     netif_receive_skb(skb);
@@ -1317,7 +1031,6 @@ static int rwnx_rx_monitor(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
     return 0;
 }
 
-#ifdef AICWF_ARP_OFFLOAD
 void arpoffload_proc(struct sk_buff *skb, struct rwnx_vif *rwnx_vif)
 {
     struct iphdr *iphead = (struct iphdr *)(skb->data);
@@ -1357,9 +1070,7 @@ void arpoffload_proc(struct sk_buff *skb, struct rwnx_vif *rwnx_vif)
         }
     }
 }
-#endif
 
-#ifdef AICWF_RX_REORDER
 void reord_rxframe_free(spinlock_t *lock, struct list_head *q, struct list_head *list)
 {
     spin_lock_bh(lock);
@@ -1387,11 +1098,7 @@ struct reord_ctrl_info *reord_init_sta(struct aicwf_rx_priv* rx_priv, const u8 *
     u8 i = 0;
     struct reord_ctrl *preorder_ctrl = NULL;
     struct reord_ctrl_info *reord_info;
-#ifdef AICWF_SDIO_SUPPORT
-    struct aicwf_bus *bus_if = rx_priv->sdiodev->bus_if;
-#else
     struct aicwf_bus *bus_if = rx_priv->usbdev->bus_if;
-#endif
 
     if (bus_if->state == BUS_DOWN_ST || rx_priv == NULL) {
         printk("bad stat!\n");
@@ -1536,26 +1243,6 @@ int reord_single_frame_ind(struct aicwf_rx_priv *rx_priv, struct recv_msdu *prfr
     rxframes_freequeue = &rx_priv->rxframes_freequeue;
     skb = prframe->pkt;
 
-    #ifdef CONFIG_BR_SUPPORT
-    void *br_port = NULL;
-
-    if (1) {//(check_fwstate(pmlmepriv, WIFI_STATION_STATE | WIFI_ADHOC_STATE) == _TRUE) {
-        /* Insert NAT2.5 RX here! */
-        rcu_read_lock();
-        br_port = rcu_dereference(rwnx_vif->ndev->rx_handler_data);
-        rcu_read_unlock();
-
-        if (br_port) {
-            int nat25_handle_frame(struct rwnx_vif *vif, struct sk_buff *skb);
-
-            if (nat25_handle_frame(rwnx_vif, skb) == -1) {
-                /* priv->ext_stats.rx_data_drops++; */
-                /* DEBUG_ERR("RX DROP: nat25_handle_frame fail!\n"); */
-                /* return FAIL; */
-            }
-        }
-    }
-#endif /* CONFIG_BR_SUPPORT */
 
     if (skb == NULL) {
         txrx_err("skb is NULL\n");
@@ -1625,32 +1312,16 @@ int reord_single_frame_ind(struct aicwf_rx_priv *rx_priv, struct recv_msdu *prfr
         rwnx_skb_align_8bytes(rx_skb);
         rx_skb->protocol = eth_type_trans(rx_skb, rwnx_vif->ndev);
 
-#ifdef AICWF_ARP_OFFLOAD
         if(RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_STATION || RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_P2P_CLIENT) {
             arpoffload_proc(rx_skb, rwnx_vif);
         }
-#endif
         memset(rx_skb->cb, 0, sizeof(rx_skb->cb));
 
-#ifdef CONFIG_FILTER_TCP_ACK
          filter_rx_tcp_ack(rwnx_vif->rwnx_hw, rx_skb->data, cpu_to_le16(rx_skb->len));
-#endif
 
-#ifdef CONFIG_RX_NETIF_RECV_SKB//AIDEN test
         local_bh_disable();
         netif_receive_skb(rx_skb);
         local_bh_enable();
-#else
-        if (in_interrupt()) {
-            netif_rx(rx_skb);
-        } else {
-        /*
-        * If the receive is not processed inside an ISR, the softirqd must be woken explicitly to service the NET_RX_SOFTIRQ.
-        * * In 2.6 kernels, this is handledby netif_rx_ni(), but in earlier kernels, we need to do it manually.
-        */
-        netif_rx_ni(rx_skb);
-        }
-#endif//CONFIG_RX_NETIF_RECV_SKB
     }
 
     prframe->pkt = NULL;
@@ -1944,7 +1615,6 @@ int reord_rxframe_enqueue(struct reord_ctrl *preorder_ctrl, struct recv_msdu *pr
 
     return 0;
 }
-#endif /* AICWF_RX_REORDER */
 
 void remove_sec_hdr_mgmt_frame(struct hw_rxhdr *hw_rxhdr,struct sk_buff *skb)
 {
@@ -2069,12 +1739,10 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
     REG_SW_SET_PROFILING(rwnx_hw, SW_PROF_RWNXDATAIND);
     hw_rxhdr = (struct hw_rxhdr *)skb->data;
 
-#ifdef AICWF_RX_REORDER
     if(hw_rxhdr->is_monitor_vif) {
         status = RX_STAT_MONITOR;
         //printk("monitor rx\n");
     }
-#endif
 
     if(hw_rxhdr->flags_upload)
         status |= RX_STAT_FORWARD;
@@ -2136,13 +1804,6 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
                 skb->data = (void*) hw_rxhdr;
             }
         } else {
-        #ifdef CONFIG_RWNX_MON_DATA
-        skb_monitor = skb_copy_expand(skb, rtap_len, 0, GFP_ATOMIC);
-        skb_monitor->data += (msdu_offset + 2); //sdio/usb word allign
-
-        //Save frame length
-        frm_len = le32_to_cpu(hw_rxhdr->hwvect.len);
-        #endif
         }
 
         skb_reset_tail_pointer(skb);
@@ -2434,7 +2095,6 @@ check_len_update:
 
             skb->priority = 256 + tid;//hw_rxhdr->flags_user_prio;
 
-#ifdef AICWF_RX_REORDER
             rx_priv_tmp = rx_priv;
             rx_priv_tmp->rwnx_vif = (void *)rwnx_vif;
 
@@ -2460,19 +2120,9 @@ check_len_update:
                         dev_kfree_skb(skb);
                 }
 	        } else if( (rwnx_vif->wdev.iftype == NL80211_IFTYPE_AP) || (rwnx_vif->wdev.iftype == NL80211_IFTYPE_P2P_GO) ) {
-#ifdef CONFIG_DYNAMIC_PERPWR
-				struct rwnx_sta *sta;
-#endif
 				struct sk_buff_head list;
 				struct sk_buff *rx_skb;
 
-#ifdef CONFIG_DYNAMIC_PERPWR
-				sta = &rwnx_hw->sta_table[hw_rxhdr->flags_sta_idx];
-				rssi_update_txpwrloss(sta, hw_rxhdr->hwvect.rx_vect1.rssi1);
-#endif
-#ifdef CONFIG_BAND_STEERING
-				(&rwnx_hw->sta_table[hw_rxhdr->flags_sta_idx])->rssi = hw_rxhdr->hwvect.rx_vect1.rssi1;
-#endif
 				u8 flags_dst_idx = hw_rxhdr->flags_dst_idx;
 				u8 flags_need_reord = hw_rxhdr->flags_need_reord;
 				u8 flags_vif_idx = hw_rxhdr->flags_vif_idx;
@@ -2609,10 +2259,6 @@ check_len_update:
 					reord_process_unit(pframe, (struct aicwf_rx_priv *)rx_priv, rx_skb, seq_num, tid, 0, 0);
 				}
 			}
-#else
-            if (!rwnx_rx_data_skb(rwnx_hw, rwnx_vif, skb, hw_rxhdr))
-                    dev_kfree_skb(skb);
-#endif
         }
     }
 

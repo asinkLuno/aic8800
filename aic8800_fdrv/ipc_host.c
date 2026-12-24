@@ -14,17 +14,9 @@
  * INCLUDE FILES
  ******************************************************************************
  */
-#ifndef __KERNEL__
-#include <stdio.h>
-#define REG_SW_SET_PROFILING(env, value)   do{  }while(0)
-#define REG_SW_CLEAR_PROFILING(env, value)   do{  }while(0)
-#define REG_SW_CLEAR_HOSTBUF_IDX_PROFILING(env)   do{  }while(0)
-#define REG_SW_SET_HOSTBUF_IDX_PROFILING(env, val)   do{  }while(0)
-#else
 #include <linux/spinlock.h>
 #include "rwnx_defs.h"
 #include "rwnx_prof.h"
-#endif
 
 #include "reg_ipc_app.h"
 #include "ipc_host.h"
@@ -40,9 +32,7 @@ const int nx_txdesc_cnt[] =
     NX_TXDESC_CNT1,
     NX_TXDESC_CNT2,
     NX_TXDESC_CNT3,
-    #if NX_TXQ_CNT == 5
     NX_TXDESC_CNT4,
-    #endif
 };
 
 const int nx_txdesc_cnt_msk[] =
@@ -51,9 +41,7 @@ const int nx_txdesc_cnt_msk[] =
     NX_TXDESC_CNT1 - 1,
     NX_TXDESC_CNT2 - 1,
     NX_TXDESC_CNT3 - 1,
-    #if NX_TXQ_CNT == 5
     NX_TXDESC_CNT4 - 1,
-    #endif
 };
 
 const int nx_txuser_cnt[] =
@@ -62,9 +50,7 @@ const int nx_txuser_cnt[] =
     CONFIG_USER_MAX,
     CONFIG_USER_MAX,
     CONFIG_USER_MAX,
-    #if NX_TXQ_CNT == 5
     1,
-    #endif
 };
 
 
@@ -89,15 +75,9 @@ static void ipc_host_rxdesc_handler(struct ipc_host_env_tag *env)
     // of the next hostbufs too, because it is likely that several hostbufs have been
     // filled within the time needed for this irq handling
     do {
-        #ifdef CONFIG_RWNX_FULLMAC
         // call the external function to indicate that a RX descriptor is received
         if (env->cb.recv_data_ind(env->pthis,
                                   env->ipc_host_rxdesc_array[env->ipc_host_rxdesc_idx].hostid) != 0)
-        #else
-        // call the external function to indicate that a RX packet is received
-        if (env->cb.recv_data_ind(env->pthis,
-                                  env->ipc_host_rxbuf_array[env->ipc_host_rxbuf_idx].hostid) != 0)
-        #endif //(CONFIG_RWNX_FULLMAC)
             break;
 
     }while(1);
@@ -115,7 +95,6 @@ static void ipc_host_rxdesc_handler(struct ipc_host_env_tag *env)
  */
 static void ipc_host_radar_handler(struct ipc_host_env_tag *env)
 {
-#ifdef CONFIG_RWNX_RADAR
     // LMAC has triggered an IT saying that a radar event has been sent to upper layer.
     // Then we first need to check the validity of the current msg buf, and the validity
     // of the next buffers too, because it is likely that several buffers have been
@@ -126,7 +105,6 @@ static void ipc_host_radar_handler(struct ipc_host_env_tag *env)
               env->ipc_host_radarbuf_array[env->ipc_host_radarbuf_idx].hostid) == 0)
         ;
     spin_unlock_bh(&((struct rwnx_hw *)env->pthis)->radar.lock);
-#endif /* CONFIG_RWNX_RADAR */
 }
 
 /**
@@ -348,9 +326,7 @@ void ipc_host_init(struct ipc_host_env_tag *env,
 
     // Initialize buffers numbers and buffers sizes needed for DMA Receptions
     env->rx_bufnb = IPC_RXBUF_CNT;
-    #ifdef CONFIG_RWNX_FULLMAC
     env->rxdesc_nb = IPC_RXDESC_CNT;
-    #endif //(CONFIG_RWNX_FULLMAC)
     env->radar_bufnb = IPC_RADARBUF_CNT;
     env->radar_bufsz = sizeof(struct radar_pulse_array_desc);
     env->unsuprxvec_bufnb = IPC_UNSUPRXVECBUF_CNT;
@@ -368,24 +344,18 @@ void ipc_host_init(struct ipc_host_env_tag *env,
         env->tx_host_id[1][i] = env->tx_host_id1[i];
         env->tx_host_id[2][i] = env->tx_host_id2[i];
         env->tx_host_id[3][i] = env->tx_host_id3[i];
-        #if NX_TXQ_CNT == 5
         env->tx_host_id[4][i] = NULL;
-        #endif
 
         // Initialize the pointers to the TX descriptor arrays
         env->txdesc[0][i] = shared_env_ptr->txdesc0[i];
         env->txdesc[1][i] = shared_env_ptr->txdesc1[i];
         env->txdesc[2][i] = shared_env_ptr->txdesc2[i];
         env->txdesc[3][i] = shared_env_ptr->txdesc3[i];
-        #if NX_TXQ_CNT == 5
         env->txdesc[4][i] = NULL;
-        #endif
     }
 
-    #if NX_TXQ_CNT == 5
     env->tx_host_id[4][0] = env->tx_host_id4[0];
     env->txdesc[4][0] = shared_env_ptr->txdesc4[0];
-    #endif
 }
 
 /**
@@ -403,9 +373,7 @@ void ipc_host_patt_addr_push(struct ipc_host_env_tag *env, uint32_t addr)
  ******************************************************************************
  */
 int ipc_host_rxbuf_push(struct ipc_host_env_tag *env,
-#ifdef CONFIG_RWNX_FULLMAC
                         uint32_t hostid,
-#endif
                         uint32_t hostbuf)
 {
     struct ipc_shared_env_tag *shared_env_ptr = env->shared;
@@ -413,17 +381,9 @@ int ipc_host_rxbuf_push(struct ipc_host_env_tag *env,
     REG_SW_CLEAR_HOSTBUF_IDX_PROFILING(env->pthis);
     REG_SW_SET_HOSTBUF_IDX_PROFILING(env->pthis, env->ipc_host_rxbuf_idx);
 
-#ifdef CONFIG_RWNX_FULLMAC
     // Copy the hostbuf (DMA address) in the ipc shared memory
     shared_env_ptr->host_rxbuf[env->ipc_host_rxbuf_idx].hostid   = hostid;
     shared_env_ptr->host_rxbuf[env->ipc_host_rxbuf_idx].dma_addr = hostbuf;
-#else
-    // Save the hostid and the hostbuf in global array
-    env->ipc_host_rxbuf_array[env->ipc_host_rxbuf_idx].hostid = hostid;
-    env->ipc_host_rxbuf_array[env->ipc_host_rxbuf_idx].dma_addr = hostbuf;
-
-    shared_env_ptr->host_rxbuf[env->ipc_host_rxbuf_idx] = hostbuf;
-#endif //(CONFIG_RWNX_FULLMAC)
 
     // Signal to the embedded CPU that at least one buffer is available
     ipc_app2emb_trigger_set(shared_env_ptr, IPC_IRQ_A2E_RXBUF_BACK);
@@ -434,7 +394,6 @@ int ipc_host_rxbuf_push(struct ipc_host_env_tag *env,
     return (0);
 }
 
-#ifdef CONFIG_RWNX_FULLMAC
 /**
  ******************************************************************************
  */
@@ -456,7 +415,6 @@ int ipc_host_rxdesc_push(struct ipc_host_env_tag *env, void *hostid,
 
     return (0);
 }
-#endif /* CONFIG_RWNX_FULLMAC */
 
 /**
  ******************************************************************************
@@ -634,16 +592,11 @@ void ipc_host_irq(struct ipc_host_env_tag *env, uint32_t status)
     {
         int i;
 
-#ifdef __KERNEL__
         spin_lock_bh(&((struct rwnx_hw *)env->pthis)->tx_lock);
-#endif
         // handle the TX confirmation reception
         for (i = 0; i < IPC_TXQUEUE_CNT; i++)
         {
             int j = 0;
-#ifdef CONFIG_RWNX_MUMIMO_TX
-            for (; j < nx_txuser_cnt[i]; j++)
-#endif
             {
                 uint32_t q_bit = CO_BIT(j + i * CONFIG_USER_MAX + IPC_IRQ_E2A_TXCFM_POS);
                 if (status & q_bit)
@@ -653,9 +606,7 @@ void ipc_host_irq(struct ipc_host_env_tag *env, uint32_t status)
                 }
             }
         }
-#ifdef __KERNEL__
         spin_unlock_bh(&((struct rwnx_hw *)env->pthis)->tx_lock);
-#endif
     }
     if (status & IPC_IRQ_E2A_RADAR)
     {
@@ -699,11 +650,7 @@ int ipc_host_msg_push(struct ipc_host_env_tag *env, void *msg_buf, uint16_t len)
     ASSERT_ERR(round_up(len, 4) <= sizeof(env->shared->msg_a2e_buf.msg));
 
     // Copy the message into the IPC MSG buffer
-#ifdef __KERNEL__
     src = (uint32_t*)((struct rwnx_cmd *)msg_buf)->a2e_msg;
-#else
-    src = (uint32_t*) msg_buf;
-#endif
     dst = (uint32_t*)&(env->shared->msg_a2e_buf.msg);
 
     // Copy the message in the IPC queue

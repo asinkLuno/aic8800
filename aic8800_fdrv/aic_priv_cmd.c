@@ -37,7 +37,6 @@ extern int rwnx_fill_station_info(struct rwnx_sta *sta, struct rwnx_vif *vif,
 static void print_help(const char *cmd);
 struct dbg_rftest_cmd_cfm cfm = {{0,}};
 
-#ifdef CONFIG_RFTEST
 enum {
 	SET_TX,
 	SET_TXSTOP,
@@ -128,7 +127,6 @@ typedef struct {
 	s8_l dut_rssi_static;
 	u16_l reserved;
 } cob_result_ptr_t;
-#endif
 
 typedef struct
 {
@@ -245,19 +243,7 @@ static int aic_priv_cmd_set_tx (struct rwnx_hw *rwnx_hw, int argc, char *argv[],
 	u8_l set_p = 0;
 	u8_l lvl_band, lvl_mod, lvl_idx, lvl_pwr = 0;
 	u8_l buf[10];
-#ifdef CONFIG_POWER_LIMIT
-	int8_t max_pwr;
-	uint8_t r_idx;
-	txpwr_loss_conf_t txpwr_loss_tmp;
-	txpwr_loss_conf_t *txpwr_loss;
-	txpwr_loss = &txpwr_loss_tmp;
-#endif
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
-#ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
-#endif
 
 	if (argc < 6)
 		return -EINVAL;
@@ -307,30 +293,6 @@ static int aic_priv_cmd_set_tx (struct rwnx_hw *rwnx_hw, int argc, char *argv[],
 	settx_param.max_pwr = POWER_LEVEL_INVALID_VAL;
 	AICWFDBG(LOGINFO, "txparam:%d,%d,%d,%d,%d,%d\n", settx_param.chan, settx_param.bw,
 		settx_param.mode, settx_param.rate, settx_param.length, settx_param.tx_intv_us);
-#ifdef CONFIG_POWER_LIMIT
-	r_idx = get_ccode_region(country_code);
-	txpwr_loss = &txpwr_loss_tmp;
-	get_userconfig_txpwr_loss(txpwr_loss);
-	if (txpwr_loss->loss_enable_2g4 == 1)
-		AICWFDBG(LOGINFO, "%s:loss_value_2g4: %d\r\n", __func__,
-					txpwr_loss->loss_value_2g4);
-	if (txpwr_loss->loss_enable_5g == 1)
-		AICWFDBG(LOGINFO, "%s:loss_value_5g: %d\r\n", __func__,
-				 txpwr_loss->loss_value_5g);
-	max_pwr = get_powerlimit_by_chnum(settx_param.chan, r_idx, settx_param.bw);
-	if (settx_param.chan >= 36) {
-		if (txpwr_loss->loss_enable_5g == 1)
-			max_pwr -= txpwr_loss->loss_value_5g;
-	} else {
-		if (txpwr_loss->loss_enable_2g4 == 1)
-			max_pwr -= txpwr_loss->loss_value_2g4;
-	}
-	if (!set_p || (lvl_pwr == 255)) {
-		settx_param.max_pwr = max_pwr;
-		AICWFDBG(LOGINFO, "max_pwr:%d\n", settx_param.max_pwr);
-	} else
-		AICWFDBG(LOGINFO, "the specified power is input without power limit\n");
-#endif
 
 	if (set_p && (lvl_pwr != 255))
 		rwnx_send_rftest_req(rwnx_hw, RDWR_PWRLVL, 4, buf, &cfm);
@@ -410,12 +372,7 @@ static int aic_priv_cmd_set_set_power (struct rwnx_hw *rwnx_hw, int argc, char *
 	u8_l ana_pwr;
 	u8_l dig_pwr;
 	u8_l pwr;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
-#ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
-#endif
 
 	if (dev->chipid == PRODUCT_ID_AIC8801) {
 		ana_pwr = command_strtoul(argv[1], NULL, 16);
@@ -507,12 +464,7 @@ static int aic_priv_cmd_set_freq_cal_fine (struct rwnx_hw *rwnx_hw, int argc, ch
 static int aic_priv_cmd_get_freq_cal (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
 	u32_l val;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
-#ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
-#endif
 
 	rwnx_send_rftest_req(rwnx_hw, GET_FREQ_CAL, 0, NULL, &cfm);
 	memcpy(command, &cfm.rftest_result[0], 4);
@@ -547,12 +499,7 @@ static int aic_priv_cmd_set_mac_addr (struct rwnx_hw *rwnx_hw, int argc, char *a
 static int aic_priv_cmd_get_mac_addr (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
 	u32_l addr0, addr1;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
-#ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
-#endif
 
 	rwnx_send_rftest_req(rwnx_hw, GET_MAC_ADDR, 0, NULL, &cfm);
 	memcpy(command, &cfm.rftest_result[0], 8);
@@ -589,12 +536,7 @@ static int aic_priv_cmd_set_bt_mac_addr (struct rwnx_hw *rwnx_hw, int argc, char
 static int aic_priv_cmd_get_bt_mac_addr (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
 	u32_l addr0, addr1;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
-#ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
-#endif
 
 	rwnx_send_rftest_req(rwnx_hw, GET_BT_MAC_ADDR, 0, NULL, &cfm);
 	memcpy(command, &cfm.rftest_result[0], 8);
@@ -613,12 +555,7 @@ static int aic_priv_cmd_get_bt_mac_addr (struct rwnx_hw *rwnx_hw, int argc, char
 static int aic_priv_cmd_set_vendor_info (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
 	u8_l vendor_info;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
-#ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
-#endif
 
 	vendor_info = command_strtoul(argv[1], NULL, 16);
 	AICWFDBG(LOGINFO, "set vendor info:%x\n", vendor_info);
@@ -635,12 +572,7 @@ static int aic_priv_cmd_set_vendor_info (struct rwnx_hw *rwnx_hw, int argc, char
 
 static int aic_priv_cmd_get_vendor_info (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
-#ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
-#endif
 
 	rwnx_send_rftest_req(rwnx_hw, GET_VENDOR_INFO, 0, NULL, &cfm);
 	if ((dev->chipid == PRODUCT_ID_AIC8800DC) || (dev->chipid == PRODUCT_ID_AIC8800DW)) {
@@ -670,12 +602,7 @@ static int aic_priv_cmd_rdwr_pwrmm (struct rwnx_hw *rwnx_hw, int argc, char *arg
 static int aic_priv_cmd_rdwr_pwridx (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
 	u8_l func = 0;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
-#ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
-#endif
 
 	if (dev->chipid != PRODUCT_ID_AIC8801){
 		AICWFDBG(LOGERROR, "unsupported cmd\n");
@@ -706,12 +633,7 @@ static int aic_priv_cmd_rdwr_pwridx (struct rwnx_hw *rwnx_hw, int argc, char *ar
 static int aic_priv_cmd_rdwr_pwrlvl (struct rwnx_hw *rwnx_hw, int argc, char *argv[], char *command)
 {
 	u8_l func = 0;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
-#ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
-#endif
 
 	if (dev->chipid == PRODUCT_ID_AIC8801){
 		AICWFDBG(LOGERROR, "unsupported cmd\n");
@@ -776,12 +698,7 @@ static int aic_priv_cmd_rdwr_pwrofst (struct rwnx_hw *rwnx_hw, int argc, char *a
 {
 	u8_l func = 0;
 	int res_len = 0;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
-#ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
-#endif
 
 	if (argc > 1) {
 		func = (u8_l)command_strtoul(argv[1], NULL, 16);
@@ -883,12 +800,7 @@ static int aic_priv_cmd_rdwr_efuse_pwrofst (struct rwnx_hw *rwnx_hw, int argc, c
 {
 	u8_l func = 0;
 	int res_len = 0;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
-#ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
-#endif
 
 	if (argc > 1) {
 		func = (u8_l)command_strtoul(argv[1], NULL, 16);
@@ -1313,15 +1225,7 @@ static int aic_priv_cmd_country_set(struct rwnx_hw *rwnx_hw, int argc,
 	ret = regulatory_set_wiphy_regd(
 		rwnx_hw->wiphy, regdomain);
 
-#ifdef CONFIG_RADAR_OR_IR_DETECT
-	rwnx_radar_set_domain(&rwnx_hw->radar, regdomain->dfs_region);
-#endif
 
-#ifdef CONFIG_POWER_LIMIT
-	if (!testmode){
-		rwnx_send_me_chan_config_req(rwnx_hw, argv[1]);
-	}
-#endif
 
 	return ret;
 }
@@ -1341,12 +1245,7 @@ static int aic_priv_cmd_rdwr_pwradd2x (struct rwnx_hw *rwnx_hw, int argc, char *
 {
 	u8_l func = 0;
 	int8_t pwradd2x_in = 0;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
-#ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
-#endif
 
 	if (dev->chipid != PRODUCT_ID_AIC8800D81) {
 		AICWFDBG(LOGERROR, "RDWR_PWRADD2X, only D40/80 support\n");
@@ -1382,12 +1281,7 @@ static int aic_priv_cmd_rdwr_efuse_pwradd2x (struct rwnx_hw *rwnx_hw, int argc, 
 {
 	u8_l func = 0;
 	int8_t pwradd2x_in = 0;
-#ifdef AICWF_SDIO_SUPPORT
-	struct aic_sdio_dev *dev = g_rwnx_plat->sdiodev;
-#endif
-#ifdef AICWF_USB_SUPPORT
 	struct aic_usb_dev *dev = g_rwnx_plat->usbdev;
-#endif
 
 	if (dev->chipid != PRODUCT_ID_AIC8800D81) {
 		AICWFDBG(LOGERROR, "RDWR_EFUSE_PWRADD2X, only D40/80 support\n");
@@ -1645,32 +1539,6 @@ struct ieee80211_regdomain *getRegdomainFromRwnxDB(struct wiphy *wiphy, char *al
 struct ieee80211_regdomain *getRegdomainFromRwnxDBIndex(struct wiphy *wiphy, int index);
 extern int reg_regdb_size;
 
-#ifdef CONFIG_SET_VENDOR_EXTENSION_IE
-extern u8_l vendor_extension_data[256];
-extern u8_l vendor_extension_len;
-
-void set_vendor_extension_ie(char *command){
-
-	char databyte[3]={0x00, 0x00, 0x00};
-	int skip = strlen(CMD_SET_VENDOR_EX_IE) + 1;
-	int command_index = skip;
-	int data_index = 0;
-
-	memset(vendor_extension_data, 0, 256);
-	vendor_extension_len = 0;
-	memcpy(databyte, command + command_index, 2);
-	vendor_extension_len = command_strtoul(databyte, NULL, 16);
-	AICWFDBG(LOGINFO, "%s len:%d \r\n", __func__, vendor_extension_len);
-
-	//parser command and save data in vendor_extension_data
-	for(data_index = 0;data_index < vendor_extension_len; data_index++){
-		command_index = command_index + 3;
-		memcpy(databyte, command + command_index, 2);
-		vendor_extension_data[data_index] = command_strtoul(databyte, NULL, 16);
-	}
-
-}
-#endif//CONFIG_SET_VENDOR_EXTENSION_IE
 int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy, struct net_device *dev,
                                              struct cfg80211_chan_def *chandef);
 int rwnx_atoi2(char *value, int c_len);
@@ -1827,7 +1695,6 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
 		goto exit;
 	}
 
-#ifdef CONFIG_COMPAT
 	if (in_compat_syscall())
 	{
 		compat_android_wifi_priv_cmd compat_priv_cmd;
@@ -1839,7 +1706,6 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
 		priv_cmd.used_len = compat_priv_cmd.used_len;
 		priv_cmd.total_len = compat_priv_cmd.total_len;
 	} else
-#endif /* CONFIG_COMPAT */
 	{
 		if (copy_from_user(&priv_cmd, ifr->ifr_data, sizeof(android_wifi_priv_cmd))) {
 			ret = -EFAULT;
@@ -1888,25 +1754,10 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
 			AICWFDBG(LOGERROR, "regulatory_set_wiphy_regd fail \r\n");
 		}
 
-#ifdef CONFIG_RADAR_OR_IR_DETECT
-		rwnx_radar_set_domain(&vif->rwnx_hw->radar, regdomain->dfs_region);
-#endif
 
-#ifdef CONFIG_POWER_LIMIT
-		if (!testmode){
-			rwnx_send_me_chan_config_req(vif->rwnx_hw, country);
-		}
-#endif
 		ret = 0;
 		goto exit;
 	}
-#ifdef CONFIG_SET_VENDOR_EXTENSION_IE
-	else if(!strncasecmp(command, CMD_SET_VENDOR_EX_IE, strlen(CMD_SET_VENDOR_EX_IE))){
-		set_vendor_extension_ie(command);
-		ret = 0;
-		goto exit;
-	}
-#endif//CONFIG_SET_VENDOR_EXTENSION_IE
 	else if(!strncasecmp(command, CMD_SET_AP_WPS_P2P_IE, strlen(CMD_SET_AP_WPS_P2P_IE))){
 		ret = 0;
 		goto exit;
@@ -1931,16 +1782,6 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
 		ret = 0;
 		goto exit;
 	}
-#ifdef CONFIG_RWNX_MON_DATA
-    else if(!strncasecmp(command, CMD_SET_MON_FREQ, strlen(CMD_SET_MON_FREQ))){
-	    char *set_parameter;
-        skip = strlen(CMD_SET_MON_FREQ) + 1;
-		set_parameter = command + skip;
-	    set_mon_chan(vif, net, set_parameter);
-		ret = 0;
-		goto exit;
-    }
-#endif
     else if(!strncasecmp(command, CMD_GET_CS_INFO, strlen(CMD_GET_CS_INFO))) {
         u8 mac_addr[6];
         u8 val[128];

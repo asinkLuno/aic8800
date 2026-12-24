@@ -20,12 +20,10 @@
 #include "reg_access.h"
 #include "rwnx_compat.h"
 
-#ifdef CONFIG_RWNX_FULLMAC
 #define COMMON_PARAM(name, default_softmac, default_fullmac)    \
     .name = default_fullmac,
 #define SOFTMAC_PARAM(name, default)
 #define FULLMAC_PARAM(name, default) .name = default,
-#endif /* CONFIG_RWNX_FULLMAC */
 
 extern int reg_regdb_size;
 
@@ -89,11 +87,9 @@ struct rwnx_mod_params rwnx_mod_params = {
     FULLMAC_PARAM(ant_div, true)
 };
 
-#ifdef CONFIG_RWNX_FULLMAC
 /* FULLMAC specific parameters*/
 module_param_named(ant_div, rwnx_mod_params.ant_div, bool, S_IRUGO);
 MODULE_PARM_DESC(ant_div, "Enable Antenna Diversity (Default: 1)");
-#endif /* CONFIG_RWNX_FULLMAC */
 
 module_param_named(ht_on, rwnx_mod_params.ht_on, bool, S_IRUGO);
 MODULE_PARM_DESC(ht_on, "Enable HT (Default: 1)");
@@ -229,11 +225,7 @@ MODULE_PARM_DESC(ftl, "Firmware trace level  (Default: \"\")");
 module_param_named(dpsm, rwnx_mod_params.dpsm, bool, S_IRUGO);
 MODULE_PARM_DESC(dpsm, "Enable Dynamic PowerSaving (Default: 1-Enabled)");
 
-#ifdef DEFAULT_COUNTRY_CODE
 char default_ccode[4] = DEFAULT_COUNTRY_CODE;
-#else
-char default_ccode[4] = "00";
-#endif
 
 char country_code[4];
 module_param_string(country_code, country_code, 4, 0600);
@@ -279,10 +271,8 @@ void rwnx_get_countrycode_channels(struct wiphy *wiphy,
 	int end_freq = 0;
 	int center_freq = 0;
 	char channel[4];
-#ifdef CONFIG_USE_WIRELESS_EXT
 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
 	int support_freqs_counter = 0; 
-#endif
 
 	band_num = NUM_NL80211_BANDS;
 
@@ -301,9 +291,7 @@ void rwnx_get_countrycode_channels(struct wiphy *wiphy,
 				end_freq = regdomain->reg_rules[rule_index].freq_range.end_freq_khz/1000;
 				center_freq = sband->channels[channel_index].center_freq;
 				if((center_freq - 10) >= start_freq && (center_freq + 10) <= end_freq){
-#ifdef CONFIG_USE_WIRELESS_EXT
 					rwnx_hw->support_freqs[support_freqs_counter++] = center_freq;
-#endif
 					sprintf(channel, "%d",ieee80211_frequency_to_channel(center_freq));
 					
 					memcpy(ccode_channels + index_for_channel_list, channel, strlen(channel));
@@ -319,9 +307,7 @@ void rwnx_get_countrycode_channels(struct wiphy *wiphy,
 			}
 		}
 	}
-#ifdef CONFIG_USE_WIRELESS_EXT
 	rwnx_hw->support_freqs_number = support_freqs_counter;
-#endif
 	AICWFDBG(LOGINFO, "%s support channel:%s\r\n", __func__, ccode_channels);
 }
 
@@ -386,205 +372,6 @@ struct ieee80211_regdomain *getRegdomainFromRwnxDB(struct wiphy *wiphy,
 
 static void rwnx_set_vht_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 {
-#ifdef CONFIG_VHT_FOR_OLD_KERNEL
-    #ifdef USE_5G
-    struct ieee80211_supported_band *band_5GHz = wiphy->bands[NL80211_BAND_5GHZ];
-    #endif
-    struct ieee80211_supported_band *band_2GHz = wiphy->bands[NL80211_BAND_2GHZ];
-
-    int i;
-    int nss = rwnx_hw->mod_params->nss;
-    int mcs_map;
-    int mcs_map_max;
-    int bw_max;
-
-    if (!rwnx_hw->mod_params->vht_on) {
-        return;
-    }
-
-    if(rwnx_hw->usbdev->chipid <= PRODUCT_ID_AIC8800D81)
-        nss = 1;
-
-	rwnx_hw->vht_cap_2G.vht_supported = true;
-		if (rwnx_hw->mod_params->sgi80)
-			rwnx_hw->vht_cap_2G.cap |= IEEE80211_VHT_CAP_SHORT_GI_80;
-		if (rwnx_hw->mod_params->stbc_on)
-			rwnx_hw->vht_cap_2G.cap |= IEEE80211_VHT_CAP_RXSTBC_1;
-		if (rwnx_hw->mod_params->ldpc_on)
-			rwnx_hw->vht_cap_2G.cap |= IEEE80211_VHT_CAP_RXLDPC;
-		if (rwnx_hw->mod_params->bfmee) {
-			rwnx_hw->vht_cap_2G.cap |= IEEE80211_VHT_CAP_SU_BEAMFORMEE_CAPABLE;
-			rwnx_hw->vht_cap_2G.cap |= 3 << IEEE80211_VHT_CAP_BEAMFORMEE_STS_SHIFT;
-		}
-		if((rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D81X2 ||
-		rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D89X2) &&
-		rwnx_hw->mod_params->stbc_on == true){ //if (nss > 1)
-			rwnx_hw->vht_cap_2G.cap |= IEEE80211_VHT_CAP_TXSTBC;
-		}
-		// Update the AMSDU max RX size (not shifted as located at offset 0 of the VHT cap)
-		rwnx_hw->vht_cap_2G.cap |= rwnx_hw->mod_params->amsdu_rx_max;
-
-		if (rwnx_hw->mod_params->bfmer) {
-			rwnx_hw->vht_cap_2G.cap |= IEEE80211_VHT_CAP_SU_BEAMFORMER_CAPABLE;
-			/* Set number of sounding dimensions */
-			rwnx_hw->vht_cap_2G.cap |= (nss - 1) << IEEE80211_VHT_CAP_SOUNDING_DIMENSIONS_SHIFT;
-		}
-		if (rwnx_hw->mod_params->murx)
-			rwnx_hw->vht_cap_2G.cap |= IEEE80211_VHT_CAP_MU_BEAMFORMEE_CAPABLE;
-		if (rwnx_hw->mod_params->mutx)
-			rwnx_hw->vht_cap_2G.cap |= IEEE80211_VHT_CAP_MU_BEAMFORMER_CAPABLE;
-
-		/*
-		 * MCS map:
-		 * This capabilities are filled according to the mcs_map module parameter.
-		 * However currently we have some limitations due to FPGA clock constraints
-		 * that prevent always using the range of MCS that is defined by the
-		 * parameter:
-		 *	 - in RX, 2SS, we support up to MCS7
-		 *	 - in TX, 2SS, we support up to MCS8
-		 */
-		// Get max supported BW
-		if (rwnx_hw->mod_params->use_80)
-			bw_max = PHY_CHNL_BW_80;
-		else if (rwnx_hw->mod_params->use_2040)
-			bw_max = PHY_CHNL_BW_40;
-		else
-			bw_max = PHY_CHNL_BW_20;
-
-		// Check if MCS map should be limited to MCS0_8 due to the standard. Indeed in BW20,
-		// MCS9 is not supported in 1 and 2 SS
-		if (rwnx_hw->mod_params->use_2040)
-			mcs_map_max = IEEE80211_VHT_MCS_SUPPORT_0_9;
-		else
-			mcs_map_max = IEEE80211_VHT_MCS_SUPPORT_0_8;
-
-		mcs_map = min_t(int, rwnx_hw->mod_params->mcs_map, mcs_map_max);
-		rwnx_hw->vht_cap_2G.vht_mcs.rx_mcs_map = cpu_to_le16(0);
-		for (i = 0; i < nss; i++) {
-			rwnx_hw->vht_cap_2G.vht_mcs.rx_mcs_map |= cpu_to_le16(mcs_map << (i*2));
-			rwnx_hw->vht_cap_2G.vht_mcs.rx_highest = MAX_VHT_RATE(mcs_map, nss, bw_max);
-			//mcs_map = IEEE80211_VHT_MCS_SUPPORT_0_9;
-		}
-		for (; i < 8; i++) {
-			rwnx_hw->vht_cap_2G.vht_mcs.rx_mcs_map |= cpu_to_le16(
-				IEEE80211_VHT_MCS_NOT_SUPPORTED << (i*2));
-		}
-
-		mcs_map = min_t(int, rwnx_hw->mod_params->mcs_map, mcs_map_max);
-		rwnx_hw->vht_cap_2G.vht_mcs.tx_mcs_map = cpu_to_le16(0);
-		for (i = 0; i < nss; i++) {
-			rwnx_hw->vht_cap_2G.vht_mcs.tx_mcs_map |= cpu_to_le16(mcs_map << (i*2));
-			rwnx_hw->vht_cap_2G.vht_mcs.tx_highest = MAX_VHT_RATE(mcs_map, nss, bw_max);
-			//mcs_map = min_t(int, rwnx_hw->mod_params->mcs_map,
-			//				IEEE80211_VHT_MCS_SUPPORT_0_9);
-		}
-		for (; i < 8; i++) {
-			rwnx_hw->vht_cap_2G.vht_mcs.tx_mcs_map |= cpu_to_le16(
-				IEEE80211_VHT_MCS_NOT_SUPPORTED << (i*2));
-		}
-
-		if (!rwnx_hw->mod_params->use_80) {
-#ifdef CONFIG_VENDOR_RWNX_VHT_NO80
-			rwnx_hw->vht_cap_2G.cap |= IEEE80211_VHT_CAP_NOT_SUP_WIDTH_80;
-#endif
-			rwnx_hw->vht_cap_2G.cap &= ~IEEE80211_VHT_CAP_SHORT_GI_80;
-		}
-
-			rwnx_hw->vht_cap_2G.cap |= IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_MASK;
-		printk("%s, vht_capa_info=0x%x\n", __func__, rwnx_hw->vht_cap_2G.cap);
-#ifdef USE_5G
-	if (rwnx_hw->band_5g_support) {
-	    rwnx_hw->vht_cap_5G.vht_supported = true;
-	    if (rwnx_hw->mod_params->sgi80)
-	        rwnx_hw->vht_cap_5G.cap |= IEEE80211_VHT_CAP_SHORT_GI_80;
-	    if (rwnx_hw->mod_params->stbc_on)
-	        rwnx_hw->vht_cap_5G.cap |= IEEE80211_VHT_CAP_RXSTBC_1;
-	    if (rwnx_hw->mod_params->ldpc_on)
-	        rwnx_hw->vht_cap_5G.cap |= IEEE80211_VHT_CAP_RXLDPC;
-	    if (rwnx_hw->mod_params->bfmee) {
-	        rwnx_hw->vht_cap_5G.cap |= IEEE80211_VHT_CAP_SU_BEAMFORMEE_CAPABLE;
-	        rwnx_hw->vht_cap_5G.cap |= 3 << IEEE80211_VHT_CAP_BEAMFORMEE_STS_SHIFT;
-	    }
-		if((rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D81X2 ||
-		rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D89X2) &&
-		rwnx_hw->mod_params->stbc_on == true){ //if (nss > 1)
-			rwnx_hw->vht_cap_5G.cap |= IEEE80211_VHT_CAP_TXSTBC;
-		}
-
-	    // Update the AMSDU max RX size (not shifted as located at offset 0 of the VHT cap)
-	    rwnx_hw->vht_cap_5G.cap |= rwnx_hw->mod_params->amsdu_rx_max;
-
-	    if (rwnx_hw->mod_params->bfmer) {
-	        rwnx_hw->vht_cap_5G.cap |= IEEE80211_VHT_CAP_SU_BEAMFORMER_CAPABLE;
-	        /* Set number of sounding dimensions */
-	        rwnx_hw->vht_cap_5G.cap |= (nss - 1) << IEEE80211_VHT_CAP_SOUNDING_DIMENSIONS_SHIFT;
-	    }
-	    if (rwnx_hw->mod_params->murx)
-	        rwnx_hw->vht_cap_5G.cap |= IEEE80211_VHT_CAP_MU_BEAMFORMEE_CAPABLE;
-	    if (rwnx_hw->mod_params->mutx)
-	        rwnx_hw->vht_cap_5G.cap |= IEEE80211_VHT_CAP_MU_BEAMFORMER_CAPABLE;
-
-	    /*
-	     * MCS map:
-	     * This capabilities are filled according to the mcs_map module parameter.
-	     * However currently we have some limitations due to FPGA clock constraints
-	     * that prevent always using the range of MCS that is defined by the
-	     * parameter:
-	     *   - in RX, 2SS, we support up to MCS7
-	     *   - in TX, 2SS, we support up to MCS8
-	     */
-	    // Get max supported BW
-	    if (rwnx_hw->mod_params->use_80)
-	        bw_max = PHY_CHNL_BW_80;
-	    else if (rwnx_hw->mod_params->use_2040)
-	        bw_max = PHY_CHNL_BW_40;
-	    else
-	        bw_max = PHY_CHNL_BW_20;
-
-	    // Check if MCS map should be limited to MCS0_8 due to the standard. Indeed in BW20,
-	    // MCS9 is not supported in 1 and 2 SS
-	    if (rwnx_hw->mod_params->use_2040)
-	        mcs_map_max = IEEE80211_VHT_MCS_SUPPORT_0_9;
-	    else
-	        mcs_map_max = IEEE80211_VHT_MCS_SUPPORT_0_8;
-
-	    mcs_map = min_t(int, rwnx_hw->mod_params->mcs_map, mcs_map_max);
-	    rwnx_hw->vht_cap_5G.vht_mcs.rx_mcs_map = cpu_to_le16(0);
-	    for (i = 0; i < nss; i++) {
-	        rwnx_hw->vht_cap_5G.vht_mcs.rx_mcs_map |= cpu_to_le16(mcs_map << (i*2));
-	        rwnx_hw->vht_cap_5G.vht_mcs.rx_highest = MAX_VHT_RATE(mcs_map, nss, bw_max);
-	        //mcs_map = IEEE80211_VHT_MCS_SUPPORT_0_9;
-	    }
-	    for (; i < 8; i++) {
-	        rwnx_hw->vht_cap_5G.vht_mcs.rx_mcs_map |= cpu_to_le16(
-	            IEEE80211_VHT_MCS_NOT_SUPPORTED << (i*2));
-	    }
-
-	    mcs_map = min_t(int, rwnx_hw->mod_params->mcs_map, mcs_map_max);
-	    rwnx_hw->vht_cap_5G.vht_mcs.tx_mcs_map = cpu_to_le16(0);
-	    for (i = 0; i < nss; i++) {
-	        rwnx_hw->vht_cap_5G.vht_mcs.tx_mcs_map |= cpu_to_le16(mcs_map << (i*2));
-	        rwnx_hw->vht_cap_5G.vht_mcs.tx_highest = MAX_VHT_RATE(mcs_map, nss, bw_max);
-	        //mcs_map = min_t(int, rwnx_hw->mod_params->mcs_map,
-	        //                IEEE80211_VHT_MCS_SUPPORT_0_9);
-	    }
-	    for (; i < 8; i++) {
-	        rwnx_hw->vht_cap_5G.vht_mcs.tx_mcs_map |= cpu_to_le16(
-	            IEEE80211_VHT_MCS_NOT_SUPPORTED << (i*2));
-	    }
-
-	    if (!rwnx_hw->mod_params->use_80) {
-#ifdef CONFIG_VENDOR_RWNX_VHT_NO80
-	        rwnx_hw->vht_cap_5G.cap |= IEEE80211_VHT_CAP_NOT_SUP_WIDTH_80;
-#endif
-	        rwnx_hw->vht_cap_5G.cap &= ~IEEE80211_VHT_CAP_SHORT_GI_80;
-	    }
-
-		rwnx_hw->vht_cap_5G.cap |= IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_MASK;
-	}
-#endif
-	return;
-#endif
 
     //#ifdef USE_5G
     struct ieee80211_supported_band *band_5GHz = wiphy->bands[NL80211_BAND_5GHZ];
@@ -684,9 +471,6 @@ static void rwnx_set_vht_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 		}
 
 		if (!rwnx_hw->mod_params->use_80) {
-#ifdef CONFIG_VENDOR_RWNX_VHT_NO80
-			band_2GHz->vht_cap.cap |= IEEE80211_VHT_CAP_NOT_SUP_WIDTH_80;
-#endif
 			band_2GHz->vht_cap.cap &= ~IEEE80211_VHT_CAP_SHORT_GI_80;
 		}
 
@@ -774,9 +558,6 @@ static void rwnx_set_vht_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 	    }
 
 	    if (!rwnx_hw->mod_params->use_80) {
-#ifdef CONFIG_VENDOR_RWNX_VHT_NO80
-	        band_5GHz->vht_cap.cap |= IEEE80211_VHT_CAP_NOT_SUP_WIDTH_80;
-#endif
 	        band_5GHz->vht_cap.cap &= ~IEEE80211_VHT_CAP_SHORT_GI_80;
 	    }
 //#endif
@@ -850,121 +631,8 @@ static void rwnx_set_ht_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 	//#endif
 }
 
-#ifdef CONFIG_HE_FOR_OLD_KERNEL
-extern struct ieee80211_sband_iftype_data rwnx_he_capa;
-#endif
 static void rwnx_set_he_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 {
-    #ifdef CONFIG_HE_FOR_OLD_KERNEL
-    struct ieee80211_sta_he_cap *he_cap;
-    int i;
-    int nss = rwnx_hw->mod_params->nss;
-    int mcs_map;
-
-    if(rwnx_hw->usbdev->chipid <= PRODUCT_ID_AIC8800D81)
-        nss = 1;
-
-    he_cap = (struct ieee80211_sta_he_cap *) &rwnx_he_capa.he_cap;
-    he_cap->has_he = true;
-    he_cap->he_cap_elem.mac_cap_info[2] |= IEEE80211_HE_MAC_CAP2_ALL_ACK;
-    if (rwnx_hw->mod_params->use_2040) {
-        he_cap->he_cap_elem.phy_cap_info[0] |=
-                        IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_40MHZ_IN_2G;
-        he_cap->ppe_thres[0] |= 0x10;
-    }
-    if (rwnx_hw->mod_params->use_80) {
-        he_cap->ppe_thres[0] |= 0x20;
-        he_cap->ppe_thres[2] |= 0xc0;
-        he_cap->ppe_thres[3] |= 0x01;
-    }
-	if (nss == 2) {
-		he_cap->ppe_thres[0] |= 0x01;
-		he_cap->ppe_thres[3] |= 0x70;
-		he_cap->ppe_thres[4] |= 0x1c;
-		he_cap->ppe_thres[5] |= 0x07;
-	}
-    //if (rwnx_hw->mod_params->use_80)
-    {
-        he_cap->he_cap_elem.phy_cap_info[0] |=
-                        IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_40MHZ_80MHZ_IN_5G;
-    }
-    if (rwnx_hw->mod_params->ldpc_on) {
-        he_cap->he_cap_elem.phy_cap_info[1] |= IEEE80211_HE_PHY_CAP1_LDPC_CODING_IN_PAYLOAD;
-    } else {
-        // If no LDPC is supported, we have to limit to MCS0_9, as LDPC is mandatory
-        // for MCS 10 and 11
-        rwnx_hw->mod_params->he_mcs_map = min_t(int, rwnx_hw->mod_params->mcs_map,
-                                                IEEE80211_HE_MCS_SUPPORT_0_9);
-    }
-    he_cap->he_cap_elem.phy_cap_info[1] |= IEEE80211_HE_PHY_CAP1_HE_LTF_AND_GI_FOR_HE_PPDUS_0_8US
-                                            | IEEE80211_HE_PHY_CAP1_MIDAMBLE_RX_TX_MAX_NSTS;
-
-    he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_MIDAMBLE_RX_TX_MAX_NSTS |
-                                           IEEE80211_HE_PHY_CAP2_NDP_4x_LTF_AND_3_2US |
-                                           IEEE80211_HE_PHY_CAP2_DOPPLER_RX;
-    if (rwnx_hw->mod_params->stbc_on)
-        he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_STBC_RX_UNDER_80MHZ;
-
-	if((rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D81X2 ||
-	rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D89X2) &&
-	rwnx_hw->mod_params->stbc_on == true){ //if (nss > 1)
-		he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_STBC_TX_UNDER_80MHZ;
-	}
-
-    he_cap->he_cap_elem.phy_cap_info[3] |= IEEE80211_HE_PHY_CAP3_DCM_MAX_CONST_RX_16_QAM |
-                                           IEEE80211_HE_PHY_CAP3_DCM_MAX_RX_NSS_1 |
-                                           IEEE80211_HE_PHY_CAP3_RX_PARTIAL_BW_SU_IN_20MHZ_MU;
-    if (rwnx_hw->mod_params->bfmee) {
-        he_cap->he_cap_elem.phy_cap_info[4] |= IEEE80211_HE_PHY_CAP4_SU_BEAMFORMEE;
-        he_cap->he_cap_elem.phy_cap_info[4] |=
-                     IEEE80211_HE_PHY_CAP4_BEAMFORMEE_MAX_STS_UNDER_80MHZ_4;
-    }
-    he_cap->he_cap_elem.phy_cap_info[5] |= IEEE80211_HE_PHY_CAP5_NG16_SU_FEEDBACK |
-                                           IEEE80211_HE_PHY_CAP5_NG16_MU_FEEDBACK;
-    he_cap->he_cap_elem.phy_cap_info[6] |= IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_42_SU |
-                                           IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_75_MU |
-                                           IEEE80211_HE_PHY_CAP6_TRIG_SU_BEAMFORMING_FB |
-                                           IEEE80211_HE_PHY_CAP6_TRIG_MU_BEAMFORMING_PARTIAL_BW_FB |
-                                           IEEE80211_HE_PHY_CAP6_PPE_THRESHOLD_PRESENT |
-                                           IEEE80211_HE_PHY_CAP6_PARTIAL_BANDWIDTH_DL_MUMIMO;
-    //he_cap->he_cap_elem.phy_cap_info[7] |= IEEE80211_HE_PHY_CAP7_HE_SU_MU_PPDU_4XLTF_AND_08_US_GI;
-    he_cap->he_cap_elem.phy_cap_info[8] |= IEEE80211_HE_PHY_CAP8_20MHZ_IN_40MHZ_HE_PPDU_IN_2G;
-    he_cap->he_cap_elem.phy_cap_info[9] |= IEEE80211_HE_PHY_CAP9_RX_FULL_BW_SU_USING_MU_WITH_COMP_SIGB |
-                                           IEEE80211_HE_PHY_CAP9_RX_FULL_BW_SU_USING_MU_WITH_NON_COMP_SIGB;
-    mcs_map = rwnx_hw->mod_params->he_mcs_map;
-    //mcs_map = min_t(int, rwnx_hw->mod_params->he_mcs_map, IEEE80211_HE_MCS_SUPPORT_0_9);
-    memset(&he_cap->he_mcs_nss_supp, 0, sizeof(he_cap->he_mcs_nss_supp));
-    for (i = 0; i < nss; i++) {
-        __le16 unsup_for_ss = cpu_to_le16(IEEE80211_HE_MCS_NOT_SUPPORTED << (i*2));
-        he_cap->he_mcs_nss_supp.rx_mcs_80 |= cpu_to_le16(mcs_map << (i*2));
-        he_cap->he_mcs_nss_supp.rx_mcs_160 |= unsup_for_ss;
-        he_cap->he_mcs_nss_supp.rx_mcs_80p80 |= unsup_for_ss;
-        //mcs_map = IEEE80211_HE_MCS_SUPPORT_0_7;
-        }
-    for (; i < 8; i++) {
-        __le16 unsup_for_ss = cpu_to_le16(IEEE80211_HE_MCS_NOT_SUPPORTED << (i*2));
-        he_cap->he_mcs_nss_supp.rx_mcs_80 |= unsup_for_ss;
-        he_cap->he_mcs_nss_supp.rx_mcs_160 |= unsup_for_ss;
-        he_cap->he_mcs_nss_supp.rx_mcs_80p80 |= unsup_for_ss;
-        }
-    mcs_map = rwnx_hw->mod_params->he_mcs_map;
-    for (i = 0; i < nss; i++) {
-        __le16 unsup_for_ss = cpu_to_le16(IEEE80211_HE_MCS_NOT_SUPPORTED << (i*2));
-        he_cap->he_mcs_nss_supp.tx_mcs_80 |= cpu_to_le16(mcs_map << (i*2));
-        he_cap->he_mcs_nss_supp.tx_mcs_160 |= unsup_for_ss;
-        he_cap->he_mcs_nss_supp.tx_mcs_80p80 |= unsup_for_ss;
-        //mcs_map = min_t(int, rwnx_hw->mod_params->he_mcs_map,
-        //                IEEE80211_HE_MCS_SUPPORT_0_7);
-    }
-    for (; i < 8; i++) {
-        __le16 unsup_for_ss = cpu_to_le16(IEEE80211_HE_MCS_NOT_SUPPORTED << (i*2));
-        he_cap->he_mcs_nss_supp.tx_mcs_80 |= unsup_for_ss;
-        he_cap->he_mcs_nss_supp.tx_mcs_160 |= unsup_for_ss;
-        he_cap->he_mcs_nss_supp.tx_mcs_80p80 |= unsup_for_ss;
-    }
-
-    return ;
-    #endif
 
 	//#ifdef USE_5G
     struct ieee80211_supported_band *band_5GHz = wiphy->bands[NL80211_BAND_5GHZ];
@@ -1202,31 +870,25 @@ static void rwnx_set_he_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 static void rwnx_set_wiphy_params(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 {
 
-#ifdef CONFIG_RWNX_FULLMAC
     /* FULLMAC specific parameters */
     wiphy->flags |= WIPHY_FLAG_REPORTS_OBSS;
     wiphy->max_scan_ssids = SCAN_SSID_MAX;
     wiphy->max_scan_ie_len = SCANU_MAX_IE_LEN;
-#endif /* CONFIG_RWNX_FULLMAC */
 
     if (rwnx_hw->mod_params->tdls) {
         /* TDLS support */
         wiphy->flags |= WIPHY_FLAG_SUPPORTS_TDLS;
-#ifdef CONFIG_RWNX_FULLMAC
         /* TDLS external setup support */
         wiphy->flags |= WIPHY_FLAG_TDLS_EXTERNAL_SETUP;
-#endif
     }
 
     if (rwnx_hw->mod_params->ap_uapsd_on)
         wiphy->flags |= WIPHY_FLAG_AP_UAPSD;
 
-#ifdef CONFIG_RWNX_FULLMAC
     if (rwnx_hw->mod_params->ps_on)
         wiphy->flags |= WIPHY_FLAG_PS_ON_BY_DEFAULT;
     else
         wiphy->flags &= ~WIPHY_FLAG_PS_ON_BY_DEFAULT;
-#endif
 
     if (rwnx_hw->mod_params->custregd) {
 
@@ -1279,13 +941,6 @@ int rwnx_handle_dynparams(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
     } else {
 	rwnx_hw->mod_params->sgi80 = true;
     }
-#ifdef CONFIG_5M10M
-    rwnx_hw->mod_params->he_mcs_map = IEEE80211_VHT_MCS_SUPPORT_0_7;
-    rwnx_hw->mod_params->he_mcs_map = IEEE80211_HE_MCS_SUPPORT_0_7;
-    rwnx_hw->mod_params->use_2040 = false;
-    rwnx_hw->mod_params->use_80 = false;
-    rwnx_hw->mod_params->sgi80 = false;
-#endif
 
     /* Set wiphy parameters */
     rwnx_set_wiphy_params(rwnx_hw, wiphy);

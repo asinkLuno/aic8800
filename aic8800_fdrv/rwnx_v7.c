@@ -38,7 +38,6 @@ static int rwnx_v7_platform_disable(struct rwnx_hw *rwnx_hw)
 
 static void rwnx_v7_platform_deinit(struct rwnx_plat *rwnx_plat)
 {
-    #ifdef CONFIG_PCI
     struct rwnx_v7 *rwnx_v7 = (struct rwnx_v7 *)rwnx_plat->priv;
 
     pci_disable_device(rwnx_plat->pci_dev);
@@ -47,7 +46,6 @@ static void rwnx_v7_platform_deinit(struct rwnx_plat *rwnx_plat)
     pci_release_regions(rwnx_plat->pci_dev);
     pci_clear_master(rwnx_plat->pci_dev);
     pci_disable_msi(rwnx_plat->pci_dev);
-    #endif
     kfree(rwnx_plat);
 }
 
@@ -144,14 +142,12 @@ int rwnx_v7_platform_init(struct pci_dev *pci_dev, struct rwnx_plat **rwnx_plat)
         goto out_request;
     }
 
-    #ifdef CONFIG_PCI
     if (pci_enable_msi(pci_dev))
     {
         dev_err(&(pci_dev->dev), "pci_enable_msi failed\n");
         goto out_msi;
 
     }
-    #endif
 
     if (!(rwnx_v7->pci_bar0_vaddr = (u8 *)pci_ioremap_bar(pci_dev, 0))) {
         dev_err(&(pci_dev->dev), "pci_ioremap_bar(%d) failed\n", 0);
@@ -176,15 +172,11 @@ int rwnx_v7_platform_init(struct pci_dev *pci_dev, struct rwnx_plat **rwnx_plat)
   out_bar1:
     iounmap(rwnx_v7->pci_bar0_vaddr);
   out_bar0:
-#ifdef CONFIG_PCI
     pci_disable_msi(pci_dev);
   out_msi:
-#endif
     pci_release_regions(pci_dev);
   out_request:
-#ifdef CONFIG_PCI
     pci_clear_master(pci_dev);
-#endif
     pci_disable_device(pci_dev);
   out_enable:
     kfree(*rwnx_plat);
