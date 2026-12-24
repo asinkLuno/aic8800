@@ -1096,6 +1096,7 @@ static int rwnx_open(struct net_device *dev)
 
     //netif_carrier_off(dev);
 
+    napi_enable(&rwnx_vif->napi);
     netif_carrier_off(dev);
 
     netif_start_queue(dev);
@@ -1221,8 +1222,10 @@ static int rwnx_close(struct net_device *dev)
     rwnx_hw->vif_table[rwnx_vif->vif_index] = NULL;
     spin_unlock_bh(&rwnx_hw->cb_lock);
 
-    /* The NAPI stays registered for the device's lifetime; it is disabled by
-     * dev_deactivate() before ndo_stop runs. Drop anything still queued. */
+    /* dev_deactivate() already disabled the NAPI; mirror napi_enable() and
+     * drop anything still queued. The NAPI itself stays registered for the
+     * device's lifetime. */
+    napi_disable(&rwnx_vif->napi);
     skb_queue_purge(&rwnx_vif->rx_queue);
 
     rwnx_chanctx_unlink(rwnx_vif);
