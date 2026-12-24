@@ -29,16 +29,22 @@ int rwnx_rx_poll(struct napi_struct *napi, int budget)
     struct rwnx_vif *rwnx_vif = container_of(napi, struct rwnx_vif, napi);
     struct sk_buff *skb;
     int work = 0;
+    bool done = false;
 
     while (work < budget && (skb = skb_dequeue(&rwnx_vif->rx_queue))) {
         napi_gro_receive(napi, skb);
         work++;
     }
 
+    /* Clearing the SCHED bit must race with an enqueue that finds the
+     * queue empty: do it under the queue lock, or a frame queued in
+     * between would never trigger a poll. */
+    spin_lock_bh(&rwnx_vif->rx_queue.lock);
     if (work < budget && napi_complete_done(napi, work))
-        return work;
+        done = true;
+    spin_unlock_bh(&rwnx_vif->rx_queue.lock);
 
-    return budget;
+    return done ? work : budget;
 }
 
 /* Called from the RX thread (process context) with a frame already converted
