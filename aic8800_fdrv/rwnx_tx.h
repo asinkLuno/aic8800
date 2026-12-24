@@ -151,22 +151,9 @@ u16 rwnx_select_txq(struct rwnx_vif *rwnx_vif, struct sk_buff *skb);
 netdev_tx_t rwnx_start_xmit(struct sk_buff *skb, struct net_device *dev);
 /* rwnx_defs.h includes this header before defining the HIGH_KERNEL_VERSIONx
  * helpers, so use the literal version here. */
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
 int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
                          struct cfg80211_mgmt_tx_params *params, bool offchan,
                          u64 cookie);
-#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
-int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
-                         struct cfg80211_mgmt_tx_params *params, bool offchan,
-                         u64 *cookie);
-#else
-int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
-                         struct ieee80211_channel *channel, bool offchan,
-                         unsigned int wait, const u8* buf, size_t len,
-                         bool no_cck,
-                         bool dont_wait_for_ack,
-                         u64 *cookie);
-#endif /* LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0) */
 int rwnx_txdatacfm(void *pthis, void *host_id);
 
 struct rwnx_hw;

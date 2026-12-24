@@ -10,7 +10,6 @@
 #include "rwnx_rx.h"
 #include "rwnx_tx.h"
 #include "rwnx_msg_rx.h"
-#include "rwnx_debugfs.h"
 #include "rwnx_prof.h"
 #include "ipc_host.h"
 

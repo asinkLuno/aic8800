@@ -28,12 +28,10 @@
 #include <linux/slab.h>
 
 #include "rwnx_mod_params.h"
-#include "rwnx_debugfs.h"
 #include "rwnx_tx.h"
 #include "rwnx_rx.h"
 #include "rwnx_radar.h"
 #include "rwnx_utils.h"
-#include "rwnx_mu_group.h"
 #include "rwnx_platform.h"
 #include "rwnx_cmds.h"
 #include "rwnx_compat.h"
@@ -561,7 +559,6 @@ struct rwnx_hw {
 
     struct kmem_cache      *sw_txhdr_cache;
 
-    struct rwnx_debugfs     debugfs;
     struct rwnx_stats       stats;
 
     struct rwnx_txq *txq;

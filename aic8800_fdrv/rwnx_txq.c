@@ -12,7 +12,6 @@
 #include "rwnx_tx.h"
 #include "ipc_host.h"
 #include "rwnx_events.h"
-#include "rwnx_gki.h"
 
 /******************************************************************************
  * Utils functions
@@ -754,7 +753,7 @@ int rwnx_txq_queue_skb(struct sk_buff *skb, struct rwnx_txq *txq,
         skb_queue_tail(&txq->sk_list, skb);
     } else {
         if (txq->last_retry_skb)
-            rwnx_skb_append(txq->last_retry_skb, skb, &txq->sk_list);
+            skb_append(txq->last_retry_skb, skb, &txq->sk_list);
         else
             skb_queue_head(&txq->sk_list, skb);
 
@@ -927,7 +926,6 @@ bool rwnx_txq_get_skb_to_push(struct rwnx_hw *rwnx_hw, struct rwnx_hwq *hwq,
             res = true;
     }
 
-    rwnx_mu_set_active_sta(rwnx_hw, rwnx_txq_2_sta(txq), credits);
 
     return res;
 }
@@ -1092,7 +1090,6 @@ void rwnx_hwq_process_all(struct rwnx_hw *rwnx_hw)
 {
     int id;
 
-    rwnx_mu_group_sta_select(rwnx_hw);
 
     for (id = ARRAY_SIZE(rwnx_hw->hwq) - 1; id >= 0 ; id--) {
         if (rwnx_hw->hwq[id].need_processing) {

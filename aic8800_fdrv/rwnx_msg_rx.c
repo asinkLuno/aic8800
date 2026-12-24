@@ -14,7 +14,6 @@
 #include "rwnx_defs.h"
 #include "rwnx_prof.h"
 #include "rwnx_tx.h"
-#include "rwnx_debugfs.h"
 #include "rwnx_msg_tx.h"
 #include "rwnx_tdls.h"
 #include "rwnx_events.h"
@@ -760,8 +759,6 @@ static inline int rwnx_rx_sm_connect_ind(struct rwnx_hw *rwnx_hw,
         memcpy(sta->ac_param, ind->ac_param, sizeof(sta->ac_param));
         rwnx_txq_sta_init(rwnx_hw, sta, txq_status);
         rwnx_txq_tdls_vif_init(rwnx_vif);
-        rwnx_dbgfs_register_rc_stat(rwnx_hw, sta);
-        rwnx_mu_group_sta_init(sta, NULL);
         /* Look for TDLS Channel Switch Prohibited flag in the Extended Capability
          * Information Element*/
         extcap_ie = cfg80211_find_ie(WLAN_EID_EXT_CAPABILITY, rsp_ie, ind->assoc_rsp_ie_len);
@@ -907,7 +904,6 @@ static inline int rwnx_rx_sm_disconnect_ind(struct rwnx_hw *rwnx_hw,
 		AICWFDBG(LOGINFO, "%s roaming no rwnx_cfg80211_unlink_bss \r\n", __func__);
 	}
 
-	rwnx_dbgfs_unregister_rc_stat(rwnx_hw, rwnx_vif->sta.ap);
 
 
     if(rwnx_vif->wdev.iftype == NL80211_IFTYPE_P2P_CLIENT)
@@ -1070,7 +1066,6 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
                 }
 
                 rwnx_txq_sta_init(rwnx_hw, rwnx_sta, txq_status);
-                rwnx_dbgfs_register_rc_stat(rwnx_hw, rwnx_sta);
 
             } else {
                 WARN_ON(0);
@@ -1084,7 +1079,6 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
                 list_del_init(&rwnx_sta->list);
 
                 rwnx_txq_sta_deinit(rwnx_hw, rwnx_sta);
-                rwnx_dbgfs_unregister_rc_stat(rwnx_hw, rwnx_sta);
             } else {
                 WARN_ON(0);
             }
@@ -1100,7 +1094,6 @@ static inline int rwnx_rx_mesh_peer_update_ind(struct rwnx_hw *rwnx_hw,
             list_del_init(&rwnx_sta->list);
 
             rwnx_txq_sta_deinit(rwnx_hw, rwnx_sta);
-            rwnx_dbgfs_unregister_rc_stat(rwnx_hw, rwnx_sta);
         } else {
             WARN_ON(0);
         }

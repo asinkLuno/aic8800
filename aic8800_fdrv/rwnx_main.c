@@ -26,7 +26,6 @@
 #include "rwnx_msg_tx.h"
 #include "reg_access.h"
 #include "hal_desc.h"
-#include "rwnx_debugfs.h"
 #include "rwnx_cfgfile.h"
 #include "rwnx_irqs.h"
 #include "rwnx_radar.h"
@@ -2426,7 +2425,6 @@ static int rwnx_cfg80211_add_station(struct wiphy *wiphy,
                     sta->uapsd_tids &= ~(1 << tid);
             }
             memcpy(sta->mac_addr, mac, ETH_ALEN);
-            rwnx_dbgfs_register_rc_stat(rwnx_hw, sta);
             /* Ensure that we won't process PS change or channel switch ind*/
             spin_lock_bh(&rwnx_hw->cb_lock);
             rwnx_txq_sta_init(rwnx_hw, sta, rwnx_txq_vif_get_status(rwnx_vif));
@@ -2560,7 +2558,6 @@ cfg80211_del_sta(&rwnx_vif->wdev, cur->mac_addr, GFP_KERNEL);
 				return error;
 
 
-			rwnx_dbgfs_unregister_rc_stat(rwnx_hw, cur);
 		}
 
 		if(mac)
@@ -2665,7 +2662,6 @@ void apm_staloss_work_process(struct work_struct *work)
 
 
 
-		rwnx_dbgfs_unregister_rc_stat(rwnx_hw, cur);
 	}else {
 		printk("sta not found: %pM\n", mac);
 		return;
@@ -2696,23 +2692,11 @@ void apm_probe_sta_work_process(struct work_struct *work)
 	   spin_unlock_bh(&rwnx_vif->rwnx_hw->cb_lock);
 
        printk("sta %pM found = %d\n", mac, found);
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
        /* link_id is -1 as this driver does not support MLO */
        if(found)
                cfg80211_probe_status(rwnx_vif->ndev, mac, (u64)rwnx_vif->sta_probe.probe_id, -1, true, 0, false, GFP_ATOMIC);
        else
                cfg80211_probe_status(rwnx_vif->ndev, mac, (u64)rwnx_vif->sta_probe.probe_id, -1, false, 0, false, GFP_ATOMIC);
-#elif LINUX_VERSION_CODE >= KERNEL_VERSION(4, 17, 0)
-       if(found)
-               cfg80211_probe_status(rwnx_vif->ndev, mac, (u64)rwnx_vif->sta_probe.probe_id, 1, 0, false, GFP_ATOMIC);
-       else
-               cfg80211_probe_status(rwnx_vif->ndev, mac, (u64)rwnx_vif->sta_probe.probe_id, 0, 0, false, GFP_ATOMIC);
-#else
-       if(found)
-                cfg80211_probe_status(rwnx_vif->ndev, mac, (u64)rwnx_vif->sta_probe.probe_id, 1, GFP_ATOMIC);
-        else
-                cfg80211_probe_status(rwnx_vif->ndev, mac, (u64)rwnx_vif->sta_probe.probe_id, 0, GFP_ATOMIC);
-#endif
        rwnx_vif->sta_probe.probe_id ++;
 }
 
@@ -2777,7 +2761,6 @@ static int rwnx_cfg80211_change_station(struct wiphy *wiphy,
                             sta->uapsd_tids &= ~(1 << tid);
                     }
                     memcpy(sta->mac_addr, mac, ETH_ALEN);
-                    rwnx_dbgfs_register_rc_stat(rwnx_hw, sta);
                     /* Ensure that we won't process PS change or channel switch ind*/
                     spin_lock_bh(&rwnx_hw->cb_lock);
                     rwnx_txq_sta_init(rwnx_hw, sta, rwnx_txq_vif_get_status(rwnx_vif));
@@ -2915,7 +2898,6 @@ static int rwnx_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *dev,
             sta->qos = false;
             sta->acm = 0;
             sta->ps.active = false;
-            rwnx_mu_group_sta_init(sta, NULL);
             spin_lock_bh(&rwnx_hw->cb_lock);
             rwnx_chanctx_link(rwnx_vif, apm_start_cfm.ch_idx,
                               &settings->chandef);
@@ -3120,11 +3102,7 @@ int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
  */
 int rwnx_cfg80211_probe_peer(struct wiphy *wiphy, struct net_device *dev,
             const u8 *peer,
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
             u64 cookie)
-#else
-            u64 *cookie)
-#endif
 {
     //struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
     struct rwnx_vif *vif = netdev_priv(dev);
@@ -3148,11 +3126,7 @@ int rwnx_cfg80211_probe_peer(struct wiphy *wiphy, struct net_device *dev,
 
 
     memcpy(vif->sta_probe.sta_mac_addr, peer, 6);
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
     vif->sta_probe.probe_id = cookie;
-#else
-    *cookie = vif->sta_probe.probe_id;
-#endif
     queue_work(vif->sta_probe.apmprobesta_wq, &vif->sta_probe.apmprobestaWork);
 
     return 0;
@@ -3356,15 +3330,9 @@ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy,
     /* If no error, keep all the information for handling of end of procedure */
     if (error == 0) {
 
-        #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
         /* On 7.3+ cfg80211 allocates the cookie itself and passes it by value,
          * so keep it in the RoC element to report it back later. */
         roc_elem->cookie = *cookie;
-        #else
-        /* Set the cookie value */
-        *cookie = (u64)(rwnx_hw->roc_cookie_cnt);
-        roc_elem->cookie = *cookie;
-        #endif
         if(roc_cfm.status) {
             // failed to roc
             rwnx_hw->roc_elem = NULL;
@@ -3387,34 +3355,18 @@ static int
 rwnx_cfg80211_remain_on_channel(struct wiphy *wiphy,
                                 struct wireless_dev *wdev,
                                 struct ieee80211_channel *chan,
-                            #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 2, 0))
                                 unsigned int duration,
-                                #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
                                 u64 cookie,
-                                #else
-                                u64 *cookie,
-                                #endif
                                 const u8 *rx_addr)
-#else
-                                unsigned int duration, u64 *cookie)
-#endif
 {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
     /* Cookie is now allocated by cfg80211 and passed by value. Keep it in
      * cookie_val so it can be handed to the internal handler. */
     u64 cookie_val = cookie;
-#else
-    u64 *cookie_val = cookie;
-#endif
 	return rwnx_cfg80211_remain_on_channel_(wiphy,
                                 wdev,
                                 chan,
                                 duration,
-                            #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
                                 &cookie_val, false);
-#else
-                                cookie_val, false);
-#endif
 }
 
 /**
@@ -3544,29 +3496,13 @@ static int rwnx_cfg80211_get_channel(struct wiphy *wiphy,
 /**
  * @mgmt_tx: Transmit a management frame.
  */
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
 static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
                                  struct cfg80211_mgmt_tx_params *params,
                                  u64 cookie)
-#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
-static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
-                                 struct cfg80211_mgmt_tx_params *params,
-                                 u64 *cookie)
-#else
-static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
-                                 struct ieee80211_channel *channel, bool offchan,
-                                 unsigned int wait, const u8* buf, size_t len,
-                                 bool no_cck,
-                                 bool dont_wait_for_ack,
-                                 u64 *cookie)
-#endif /* LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0) */
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
     struct rwnx_vif *rwnx_vif = container_of(wdev, struct rwnx_vif, wdev);
     struct rwnx_sta *rwnx_sta = NULL;
-    #if (LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0))
-    u64 *cookie_ptr = cookie;
-    #endif
     struct ieee80211_channel *channel = params->chan;
     const u8 *buf = params->buf;
     //size_t len = params->len;
@@ -3643,13 +3579,7 @@ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
     offchan = true;
 
 send_frame:
-    #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
     return rwnx_start_mgmt_xmit(rwnx_vif, rwnx_sta, params, offchan, cookie);
-    #elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
-    return rwnx_start_mgmt_xmit(rwnx_vif, rwnx_sta, params, offchan, cookie_ptr);
-    #else
-    return rwnx_start_mgmt_xmit(rwnx_vif, rwnx_sta, channel, offchan, wait, buf, len, no_cck, dont_wait_for_ack, cookie);
-    #endif /* LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0) */
 }
 
 /**
@@ -4521,7 +4451,6 @@ static int rwnx_cfg80211_join_mesh(struct wiphy *wiphy, struct net_device *dev,
             sta->qos = true;
             sta->acm = 0;
             sta->ps.active = false;
-            rwnx_mu_group_sta_init(sta, NULL);
             spin_lock_bh(&rwnx_hw->cb_lock);
             rwnx_chanctx_link(rwnx_vif, mesh_start_cfm.ch_idx,
                               (struct cfg80211_chan_def *)(&setup->chandef));
@@ -4630,11 +4559,7 @@ static struct cfg80211_ops rwnx_cfg80211_ops = {
     .change_beacon = rwnx_cfg80211_change_beacon,
     .stop_ap = rwnx_cfg80211_stop_ap,
     .set_monitor_channel = rwnx_cfg80211_set_monitor_channel,
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
     .probe_peer = rwnx_cfg80211_probe_peer,
-#else
-    .probe_client = rwnx_cfg80211_probe_peer,
-#endif
 //    .mgmt_frame_register = rwnx_cfg80211_mgmt_frame_register,
     .set_wiphy_params = rwnx_cfg80211_set_wiphy_params,
     .set_txq_params = rwnx_cfg80211_set_txq_params,
@@ -6883,7 +6808,6 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
         rwnx_hw->txq[i].idx = TXQ_INACTIVE;
     }
 
-    rwnx_mu_group_init(rwnx_hw);
 
     /* Initialize RoC element pointer to NULL, indicate that RoC can be started */
     rwnx_hw->roc_elem = NULL;
@@ -7063,10 +6987,6 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
 	}
     *platform_data = rwnx_hw;
 
-    if ((ret = rwnx_dbgfs_register(rwnx_hw, "rwnx"))) {
-        wiphy_err(wiphy, "Failed to register debugfs entries");
-        goto err_debugfs;
-    }
     rtnl_lock();
 
     /* Add an initial station interface */
@@ -7092,8 +7012,6 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
     return 0;
 
 err_add_interface:
-    rwnx_dbgfs_unregister(rwnx_hw);
-err_debugfs:
 if(rwnx_hw->wiphy){
     wiphy_unregister(rwnx_hw->wiphy);
 }
@@ -7145,7 +7063,6 @@ void rwnx_cfg80211_deinit(struct rwnx_hw *rwnx_hw)
     }
     spin_unlock_bh(&rwnx_hw->defrag_lock);
 
-    rwnx_dbgfs_unregister(rwnx_hw);
 	flush_workqueue(rwnx_hw->apmStaloss_wq);
 	destroy_workqueue(rwnx_hw->apmStaloss_wq);
 

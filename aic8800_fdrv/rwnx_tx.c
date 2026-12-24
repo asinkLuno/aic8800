@@ -975,22 +975,9 @@ free:
  */
 
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
 int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
                          struct cfg80211_mgmt_tx_params *params, bool offchan,
                          u64 cookie)
-#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
-int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
-                         struct cfg80211_mgmt_tx_params *params, bool offchan,
-                         u64 *cookie)
-#else
-int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
-                         struct ieee80211_channel *channel, bool offchan,
-                         unsigned int wait, const u8* buf, size_t len,
-                         bool no_cck,
-                         bool dont_wait_for_ack,
-                         u64 *cookie)
-#endif /* LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0) */
 {
     struct rwnx_hw *rwnx_hw = vif->rwnx_hw;
     struct rwnx_txhdr *txhdr;
@@ -1002,11 +989,7 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
     int nx_off_chan_txq_idx = NX_OFF_CHAN_TXQ_IDX;
     struct rwnx_txq *txq;
     bool robust;
-    #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
     u64 cookie_val = cookie;
-    #else
-    u64 cookie_val = 0;
-    #endif
     const u8 *buf = params->buf;
     size_t len = params->len;
     bool no_cck = params->no_cck;
@@ -1046,10 +1029,6 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
         return -ENOMEM;
     }
 
-    #if (LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0))
-    *cookie = (unsigned long)skb;
-    cookie_val = *cookie;
-    #endif
 
     /*
      * Move skb->data pointer in order to reserve room for rwnx_txhdr
@@ -1207,7 +1186,6 @@ int rwnx_txdatacfm(void *pthis, void *host_id)
                      rwnx_txst.tx_done, rwnx_txst.retry_required,
                      rwnx_txst.sw_retry_required, rwnx_txst.acknowledged);
         /* Confirm transmission to CFG80211 */
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
         /* Only report frames that cfg80211 asked us to transmit; the cookie
          * is 0 for internally generated frames (e.g. band steering responses). */
         if (sw_txhdr->cookie)
@@ -1217,14 +1195,6 @@ int rwnx_txdatacfm(void *pthis, void *host_id)
                                     sw_txhdr->frame_len,
                                     rwnx_txst.acknowledged,
                                     GFP_ATOMIC);
-#else
-        cfg80211_mgmt_tx_status(&sw_txhdr->rwnx_vif->wdev,
-                                (unsigned long)skb,
-                                (skb->data + sw_txhdr->headroom),
-                                sw_txhdr->frame_len,
-                                rwnx_txst.acknowledged,
-                                GFP_ATOMIC);
-#endif
     } else if ((txq->idx != TXQ_INACTIVE) &&
                (rwnx_txst.retry_required || rwnx_txst.sw_retry_required)) {
         bool sw_retry = (rwnx_txst.sw_retry_required) ? true : false;
