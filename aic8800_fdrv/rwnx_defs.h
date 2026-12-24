@@ -231,6 +231,8 @@ struct rwnx_vif {
     struct rwnx_hw *rwnx_hw;
     struct wireless_dev wdev;
     struct net_device *ndev;
+    struct napi_struct napi;     /* RX delivery to the stack, fed by the RX thread */
+    struct sk_buff_head rx_queue;
     struct net_device_stats net_stats;
     struct rwnx_key key[6];
     unsigned long drv_flags;

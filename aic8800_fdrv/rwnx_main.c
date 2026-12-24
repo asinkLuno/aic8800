@@ -1097,6 +1097,8 @@ static int rwnx_open(struct net_device *dev)
     //netif_carrier_off(dev);
 
 
+    skb_queue_head_init(&rwnx_vif->rx_queue);
+    netif_napi_add(dev, &rwnx_vif->napi, rwnx_rx_poll);
     netif_carrier_off(dev);
     netif_start_queue(dev);
 
@@ -1219,6 +1221,11 @@ static int rwnx_close(struct net_device *dev)
 
 
     rwnx_hw->vif_table[rwnx_vif->vif_index] = NULL;
+    spin_unlock_bh(&rwnx_hw->cb_lock);
+
+    /* No further frame can be queued now that the vif is unreachable */
+    netif_napi_del(&rwnx_vif->napi);
+    skb_queue_purge(&rwnx_vif->rx_queue);
     spin_unlock_bh(&rwnx_hw->cb_lock);
 
     rwnx_chanctx_unlink(rwnx_vif);

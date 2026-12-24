@@ -24,6 +24,38 @@
 #include "rwnx_msg_tx.h"
 #include "rwnx_main.h"
 
+int rwnx_rx_poll(struct napi_struct *napi, int budget)
+{
+    struct rwnx_vif *rwnx_vif = container_of(napi, struct rwnx_vif, napi);
+    struct sk_buff *skb;
+    int work = 0;
+
+    while (work < budget && (skb = skb_dequeue(&rwnx_vif->rx_queue))) {
+        napi_gro_receive(napi, skb);
+        work++;
+    }
+
+    if (work < budget && napi_complete_done(napi, work))
+        return work;
+
+    return budget;
+}
+
+/* Called from the RX thread (process context) with a frame already converted
+ * to Ethernet. Queues it and lets NAPI do the stack delivery, so that GRO
+ * and the RX budget apply. */
+static void rwnx_netif_rx(struct rwnx_vif *rwnx_vif, struct sk_buff *skb)
+{
+    skb->dev = rwnx_vif->ndev;
+    memset(skb->cb, 0, sizeof(skb->cb));
+
+    spin_lock_bh(&rwnx_vif->rx_queue.lock);
+    __skb_queue_tail(&rwnx_vif->rx_queue, skb);
+    if (napi_schedule_prep(&rwnx_vif->napi))
+        __napi_schedule(&rwnx_vif->napi);
+    spin_unlock_bh(&rwnx_vif->rx_queue.lock);
+}
+
 #ifndef IEEE80211_MAX_CHAINS
 #define IEEE80211_MAX_CHAINS 4
 #endif
@@ -361,9 +393,7 @@ static void rwnx_rx_data_skb_forward(struct rwnx_hw *rwnx_hw, struct rwnx_vif *r
 
 	filter_rx_tcp_ack(rwnx_hw, rx_skb->data, cpu_to_le16(rx_skb->len));
 
-	local_bh_disable();
-	netif_receive_skb(rx_skb);
-	local_bh_enable();
+        rwnx_netif_rx(rwnx_vif, rx_skb);
 
 	rwnx_hw->stats.last_rx = jiffies;
 }
@@ -481,9 +511,7 @@ static bool rwnx_rx_data_skb(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
 
             filter_rx_tcp_ack(rwnx_hw, rx_skb->data, cpu_to_le16(rx_skb->len));
 
-            local_bh_disable();
-            netif_receive_skb(rx_skb);
-            local_bh_enable();
+            rwnx_netif_rx(rwnx_vif, rx_skb);
 
             rwnx_hw->stats.last_rx = jiffies;
         }
@@ -1019,9 +1047,7 @@ static int rwnx_rx_monitor(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
 
     filter_rx_tcp_ack(rwnx_hw, skb->data, cpu_to_le16(skb->len));
 
-    local_bh_disable();
-    netif_receive_skb(skb);
-    local_bh_enable();
+    rwnx_netif_rx(rwnx_vif, skb);
 
     return 0;
 }
@@ -1314,9 +1340,7 @@ int reord_single_frame_ind(struct aicwf_rx_priv *rx_priv, struct recv_msdu *prfr
 
          filter_rx_tcp_ack(rwnx_vif->rwnx_hw, rx_skb->data, cpu_to_le16(rx_skb->len));
 
-        local_bh_disable();
-        netif_receive_skb(rx_skb);
-        local_bh_enable();
+        rwnx_netif_rx(rwnx_vif, rx_skb);
     }
 
     prframe->pkt = NULL;
