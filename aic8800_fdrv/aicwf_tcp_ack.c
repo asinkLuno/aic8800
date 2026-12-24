@@ -76,7 +76,7 @@ void tcp_ack_init(struct rwnx_hw *priv)
 			timer_setup(&ack_info->timer,tcp_ack_timeout,0);
 	}
 
-	atomic_set(&ack_m->enable, 1);
+	atomic_set(&ack_m->enable, 0);
 	ack_m->ack_winsize = MIN_WIN;
 }
 
