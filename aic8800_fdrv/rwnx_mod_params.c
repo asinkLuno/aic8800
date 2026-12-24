@@ -16,7 +16,6 @@
 #include "rwnx_tx.h"
 #include "hal_desc.h"
 #include "rwnx_cfgfile.h"
-#include "rwnx_dini.h"
 #include "reg_access.h"
 #include "rwnx_compat.h"
 

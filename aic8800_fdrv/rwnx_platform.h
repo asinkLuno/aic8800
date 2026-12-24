@@ -81,9 +81,8 @@ typedef enum {
 struct rwnx_hw;
 
 /**
- * struct rwnx_plat - Operation pointers for RWNX PCI platform
+ * struct rwnx_plat - Operation pointers for the RWNX platform
  *
- * @pci_dev: pointer to pci dev
  * @enabled: Set if embedded platform has been enabled (i.e. fw loaded and
  *          ipc started)
  * @enable: Configure communication with the fw (i.e. configure the transfers
@@ -99,9 +98,6 @@ struct rwnx_hw;
  * @priv Private data for the link driver
  */
 struct rwnx_plat {
-    struct pci_dev *pci_dev;
-
-
     struct aic_usb_dev *usbdev;
     bool enabled;
     bool wait_disconnect_cb;
@@ -151,14 +147,8 @@ uint8_t get_ccode_region(char * ccode);
 u8 get_region_index(char * name);
 
 
-int rwnx_platform_register_drv(void);
-void rwnx_platform_unregister_drv(void);
 
 extern struct device *rwnx_platform_get_dev(struct rwnx_plat *rwnx_plat);
 
-static inline unsigned int rwnx_platform_get_irq(struct rwnx_plat *rwnx_plat)
-{
-    return rwnx_plat->pci_dev->irq;
-}
 
 #endif /* _RWNX_PLATFORM_H_ */

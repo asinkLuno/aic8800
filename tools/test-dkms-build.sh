@@ -7,11 +7,7 @@ TARGET_KVER="${1:?usage: test-dkms-build.sh <kver>}"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
 
-cd "$REPO"
-tar -c --exclude=./.* --exclude=firmware --exclude='*.pdf' \
-       --exclude='*.o' --exclude='*.ko' --exclude='*.cmd' \
-       --exclude='*.mod' --exclude='*.mod.c' --exclude='*.order' --exclude='*.symvers' \
-       . | tar -x -C "$T"
+"$REPO/tools/copy-source.sh" "$T"
 
 stray=$(find "$T" \( -name '*.o' -o -name '*.ko' -o -name '.*' -o -name '*.pdf' \) | wc -l)
 [ "$stray" -eq 0 ] || { echo "FAIL: $stray stray artifacts in source copy"; find "$T" \( -name '*.o' -o -name '*.ko' -o -name '.*' \) | head; exit 1; }

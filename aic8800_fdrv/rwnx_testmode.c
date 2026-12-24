@@ -15,7 +15,6 @@
 
 #include "rwnx_testmode.h"
 #include "rwnx_msg_tx.h"
-#include "rwnx_dini.h"
 #include "reg_access.h"
 
 /*

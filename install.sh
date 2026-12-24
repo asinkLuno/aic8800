@@ -16,11 +16,7 @@ SRC="/usr/src/$PACKAGE_NAME-$PACKAGE_VERSION"
 echo "== 1. DKMS $PACKAGE_NAME/$PACKAGE_VERSION =="
 
 rm -rf "$SRC"
-mkdir -p "$SRC"
-# Source only: no git history, build artifacts, firmware blobs or docs.
-tar -c --exclude=./.* --exclude=firmware --exclude='*.pdf' \
-       --exclude='*.mod' --exclude='*.mod.c' --exclude='*.order' --exclude='*.symvers' \
-       . | tar -x -C "$SRC"
+bash tools/copy-source.sh "$SRC"
 
 # Idempotent: a previous registration of this version is replaced wholesale.
 dkms remove "$PACKAGE_NAME/$PACKAGE_VERSION" --all 2>/dev/null || true

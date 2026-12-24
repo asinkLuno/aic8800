@@ -605,7 +605,6 @@ struct rwnx_hw {
 
 	bool wext_scan;
 	struct completion wext_scan_com;
-	struct list_head wext_scanre_list;
 	char wext_essid[33];
 	int support_freqs[SCAN_CHANNEL_MAX];
 	int support_freqs_number;

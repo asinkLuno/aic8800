@@ -23,7 +23,6 @@
 #include <linux/ctype.h>
 #include <linux/random.h>
 #include "rwnx_defs.h"
-#include "rwnx_dini.h"
 #include "rwnx_msg_tx.h"
 #include "reg_access.h"
 #include "hal_desc.h"
@@ -41,11 +40,9 @@
 #include "aicwf_compat_8800dc.h"
 #include "aicwf_compat_8800d80.h"
 #include "aicwf_compat_8800d80x2.h"
-#include "aic_priv_cmd.h"
 #include "rwnx_wakelock.h"
 #include "rwnx_msg_tx.h"
 
-#include "aicwf_wext_linux.h"
 
 #include "aicwf_usb.h"
 #include <linux/semaphore.h>
@@ -1258,32 +1255,6 @@ static int rwnx_close(struct net_device *dev)
 }
 
 
-#define IOCTL_HOSTAPD   (SIOCIWFIRSTPRIV+28)
-#define IOCTL_WPAS      (SIOCIWFIRSTPRIV+30)
-static int rwnx_do_ioctl(struct net_device *net, struct ifreq *req, void __user *data, int cmd)
-{
-    int ret = 0;
-    ///TODO: add ioctl command handler later
-    switch(cmd)
-    {
-        case IOCTL_HOSTAPD:
-            AICWFDBG(LOGINFO, "IOCTL_HOSTAPD\n");
-            break;
-        case IOCTL_WPAS:
-            AICWFDBG(LOGINFO, "IOCTL_WPAS\n");
-            break;
-        case SIOCDEVPRIVATE:
-            AICWFDBG(LOGINFO, "IOCTL SIOCDEVPRIVATE\n");
-            break;
-        case (SIOCDEVPRIVATE+1):
-            AICWFDBG(LOGINFO, "IOCTL PRIVATE\n");
-            ret = android_priv_cmd(net, req, cmd);
-	    break;
-        default:
-            ret = -EOPNOTSUPP;
-    }
-    return ret;
-}
 
 /**
  * struct net_device_stats* (*ndo_get_stats)(struct net_device *dev);
@@ -1340,7 +1311,6 @@ static int rwnx_set_mac_address(struct net_device *dev, void *addr)
 static const struct net_device_ops rwnx_netdev_ops = {
     .ndo_open               = rwnx_open,
     .ndo_stop               = rwnx_close,
-    .ndo_siocdevprivate     = rwnx_do_ioctl,
     .ndo_start_xmit         = rwnx_start_xmit,
     .ndo_get_stats          = rwnx_get_stats,
     .ndo_select_queue       = rwnx_select_queue,
@@ -1352,7 +1322,6 @@ static const struct net_device_ops rwnx_netdev_ops = {
 static const struct net_device_ops rwnx_netdev_monitor_ops = {
     .ndo_open               = rwnx_open,
     .ndo_stop               = rwnx_close,
-    .ndo_siocdevprivate     = rwnx_do_ioctl,
     .ndo_get_stats          = rwnx_get_stats,
     .ndo_set_mac_address    = rwnx_set_mac_address,
 };
@@ -1523,7 +1492,6 @@ static struct rwnx_vif *rwnx_interface_add(struct rwnx_hw *rwnx_hw,
     } else
         vif->use_4addr = false;
 
-	aicwf_set_wireless_ext(ndev, rwnx_hw);
 
         if (cfg80211_register_netdevice(ndev))
             goto err;
@@ -6820,7 +6788,6 @@ void aic_ipc_setting(struct rwnx_vif *rwnx_vif){
 extern int get_adap_test(void);
 
 extern void *aicwf_prealloc_txq_alloc(size_t size);
-extern int aicwf_vendor_init(struct wiphy *wiphy);
 extern char default_ccode[];
 int rwnx_cfg80211_init(struct rwnx_plat *rwnx_plat, void **platform_data)
 {
@@ -7077,7 +7044,6 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
         rwnx_limits_dfs[0].types = BIT(NL80211_IFTYPE_MONITOR);
     }
 
-    aicwf_vendor_init(wiphy);
 
     if ((ret = wiphy_register(wiphy))) {
         wiphy_err(wiphy, "Could not register wiphy device\n");

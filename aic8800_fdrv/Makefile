@@ -56,7 +56,6 @@ CONFIG_RWNX_AMSDUS_TX ?= n
 # Enable BFMER support (need FW support)
 CONFIG_RWNX_BFMER ?= n
 
-CONFIG_SDIO_SUPPORT =n
 CONFIG_USB_SUPPORT =y
 CONFIG_RX_REORDER =y
 CONFIG_ARP_OFFLOAD =y
@@ -178,15 +177,10 @@ $(MODULE_NAME)-y := \
 	rwnx_mod_params.o      \
 	rwnx_mesh.o            \
 	rwnx_platform.o        \
-	rwnx_pci.o             \
-	rwnx_dini.o            \
-	rwnx_v7.o              \
 	ipc_host.o             \
 	rwnx_tdls.o            \
 	regdb.o                \
 	../common/md5.o                  \
-	aic_vendor.o           \
-        aic_priv_cmd.o         \
 	aicwf_compat_8800dc.o  \
 	aicwf_compat_8800d80.o \
 	aicwf_compat_8800d80x2.o
@@ -200,15 +194,11 @@ $(MODULE_NAME)-$(CONFIG_DEBUG_FS)         += rwnx_fw_trace.o
 $(MODULE_NAME)-$(CONFIG_NL80211_TESTMODE) += rwnx_testmode.o
 $(MODULE_NAME)-$(CONFIG_RWNX_BFMER)       += rwnx_bfmer.o
 $(MODULE_NAME)-$(CONFIG_RWNX_MUMIMO_TX)   += rwnx_mu_group.o
-$(MODULE_NAME)-$(CONFIG_SDIO_SUPPORT)     += sdio_host.o
-$(MODULE_NAME)-$(CONFIG_SDIO_SUPPORT)     += aicwf_txrxif.o
-$(MODULE_NAME)-$(CONFIG_SDIO_SUPPORT)     += aicwf_sdio.o
 $(MODULE_NAME)-$(CONFIG_FILTER_TCP_ACK)   += aicwf_tcp_ack.o
 
 $(MODULE_NAME)-$(CONFIG_USB_SUPPORT)     += usb_host.o
 $(MODULE_NAME)-$(CONFIG_USB_SUPPORT)     += aicwf_txrxif.o
 $(MODULE_NAME)-$(CONFIG_USB_SUPPORT)     += aicwf_usb.o
-$(MODULE_NAME)-$(CONFIG_USE_WIRELESS_EXT)	 += aicwf_wext_linux.o
 $(MODULE_NAME)-$(CONFIG_GKI)    += rwnx_gki.o
 
 ccflags-$(CONFIG_DEBUG_FS) += -DCONFIG_RWNX_DEBUGFS
@@ -266,9 +256,6 @@ ccflags-$(CONFIG_BAND_STEERING) += -DCONFIG_BAND_STEERING
 ccflags-$(CONFIG_PRBREQ_REPORT) += -DCONFIG_PRBREQ_REPORT
 ccflags-$(CONFIG_WRITE_FILE_D80X2) += -DRF_WRITE_FILE
 
-ifeq ($(CONFIG_SDIO_SUPPORT), y)
-ccflags-y += -DAICWF_SDIO_SUPPORT
-endif
 
 ifeq ($(CONFIG_USB_SUPPORT), y)
 ccflags-y += -DAICWF_USB_SUPPORT
