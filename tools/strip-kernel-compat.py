@@ -214,7 +214,7 @@ def process(lines, minimum, stats, macros):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--min", default="7.0.0", help="minimum supported kernel (default 7.0.0)")
+    ap.add_argument("--min", default="7.3.0", help="minimum supported kernel (default 7.3.0)")
     ap.add_argument("--with-macros", action="store_true",
                     help="also evaluate macro tests using the -D flags recorded by a previous in-tree `make`")
     ap.add_argument("--check", action="store_true")
