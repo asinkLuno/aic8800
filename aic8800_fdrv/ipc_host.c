@@ -16,7 +16,6 @@
  */
 #include <linux/spinlock.h>
 #include "rwnx_defs.h"
-#include "rwnx_prof.h"
 
 #include "reg_ipc_app.h"
 #include "ipc_host.h"
@@ -68,7 +67,6 @@ const int nx_txuser_cnt[] =
 static void ipc_host_rxdesc_handler(struct ipc_host_env_tag *env)
 {
     // For profiling
-    REG_SW_SET_PROFILING(env->pthis, SW_PROF_IRQ_E2A_RXDESC);
 
     // LMAC has triggered an IT saying that a reception has occurred.
     // Then we first need to check the validity of the current hostbuf, and the validity
@@ -83,7 +81,6 @@ static void ipc_host_rxdesc_handler(struct ipc_host_env_tag *env)
     }while(1);
 
     // For profiling
-    REG_SW_CLEAR_PROFILING(env->pthis, SW_PROF_IRQ_E2A_RXDESC);
 }
 
 /**
@@ -131,7 +128,6 @@ static void ipc_host_unsup_rx_vec_handler(struct ipc_host_env_tag *env)
 static void ipc_host_msg_handler(struct ipc_host_env_tag *env)
 {
     // For profiling
-    REG_SW_SET_PROFILING(env->pthis, SW_PROF_IRQ_E2A_MSG);
 
     // LMAC has triggered an IT saying that a message has been sent to upper layer.
     // Then we first need to check the validity of the current msg buf, and the validity
@@ -144,7 +140,6 @@ static void ipc_host_msg_handler(struct ipc_host_env_tag *env)
 
 
     // For profiling
-    REG_SW_CLEAR_PROFILING(env->pthis, SW_PROF_IRQ_E2A_MSG);
 
 }
 
@@ -177,7 +172,6 @@ static void ipc_host_msgack_handler(struct ipc_host_env_tag *env)
 static void ipc_host_dbg_handler(struct ipc_host_env_tag *env)
 {
     // For profiling
-    REG_SW_SET_PROFILING(env->pthis, SW_PROF_IRQ_E2A_DBG);
 
     // LMAC has triggered an IT saying that a DBG message has been sent to upper layer.
     // Then we first need to check the validity of the current buffer, and the validity
@@ -189,7 +183,6 @@ static void ipc_host_dbg_handler(struct ipc_host_env_tag *env)
         ;
 
     // For profiling
-    REG_SW_CLEAR_PROFILING(env->pthis, SW_PROF_IRQ_E2A_DBG);
 }
 
 /**
@@ -205,7 +198,6 @@ static void ipc_host_tx_cfm_handler(struct ipc_host_env_tag *env,
                                     const int queue_idx, const int user_pos)
 {
     // TX confirmation descriptors have been received
-    REG_SW_SET_PROFILING(env->pthis, SW_PROF_IRQ_E2A_TXCFM);
     while (1)
     {
         // Get the used index and increase it. We do the increase before knowing if the
@@ -236,11 +228,8 @@ static void ipc_host_tx_cfm_handler(struct ipc_host_env_tag *env,
             break;
         }
 
-        REG_SW_SET_PROFILING_CHAN(env->pthis, SW_PROF_CHAN_CTXT_CFM_HDL_BIT);
-        REG_SW_CLEAR_PROFILING_CHAN(env->pthis, SW_PROF_CHAN_CTXT_CFM_HDL_BIT);
     }
 
-    REG_SW_CLEAR_PROFILING(env->pthis, SW_PROF_IRQ_E2A_TXCFM);
 }
 
 /**
@@ -378,8 +367,6 @@ int ipc_host_rxbuf_push(struct ipc_host_env_tag *env,
 {
     struct ipc_shared_env_tag *shared_env_ptr = env->shared;
 
-    REG_SW_CLEAR_HOSTBUF_IDX_PROFILING(env->pthis);
-    REG_SW_SET_HOSTBUF_IDX_PROFILING(env->pthis, env->ipc_host_rxbuf_idx);
 
     // Copy the hostbuf (DMA address) in the ipc shared memory
     shared_env_ptr->host_rxbuf[env->ipc_host_rxbuf_idx].hostid   = hostid;
@@ -644,7 +631,6 @@ int ipc_host_msg_push(struct ipc_host_env_tag *env, void *msg_buf, uint16_t len)
     int i;
     uint32_t *src, *dst;
 
-    REG_SW_SET_PROFILING(env->pthis, SW_PROF_IPC_MSGPUSH);
 
     ASSERT_ERR(!env->msga2e_hostid);
     ASSERT_ERR(round_up(len, 4) <= sizeof(env->shared->msg_a2e_buf.msg));
@@ -664,7 +650,6 @@ int ipc_host_msg_push(struct ipc_host_env_tag *env, void *msg_buf, uint16_t len)
     // Trigger the irq to send the message to EMB
     ipc_app2emb_trigger_set(env->shared, IPC_IRQ_A2E_MSG);
 
-    REG_SW_CLEAR_PROFILING(env->pthis, SW_PROF_IPC_MSGPUSH);
 
     return (0);
 }

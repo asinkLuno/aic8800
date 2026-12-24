@@ -12,7 +12,6 @@
 
 #include <linux/vmalloc.h>
 #include "rwnx_defs.h"
-#include "rwnx_prof.h"
 #include "rwnx_tx.h"
 #include "rwnx_msg_tx.h"
 #include "rwnx_tdls.h"
@@ -58,7 +57,6 @@ static inline int rwnx_rx_chan_pre_switch_ind(struct rwnx_hw *rwnx_hw,
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-    REG_SW_SET_PROFILING_CHAN(rwnx_hw, SW_PROF_CHAN_CTXT_PSWTCH_BIT);
 
     list_for_each_entry(rwnx_vif, &rwnx_hw->vifs, list) {
         if (rwnx_vif->up && rwnx_vif->ch_index == chan_idx) {
@@ -67,7 +65,6 @@ static inline int rwnx_rx_chan_pre_switch_ind(struct rwnx_hw *rwnx_hw,
         }
     }
 
-    REG_SW_CLEAR_PROFILING_CHAN(rwnx_hw, SW_PROF_CHAN_CTXT_PSWTCH_BIT);
 
     return 0;
 }
@@ -83,7 +80,6 @@ static inline int rwnx_rx_chan_switch_ind(struct rwnx_hw *rwnx_hw,
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-    REG_SW_SET_PROFILING_CHAN(rwnx_hw, SW_PROF_CHAN_CTXT_SWTCH_BIT);
 
     if (roc_tdls) {
         u8 vif_index = ((struct mm_channel_switch_ind *)msg->param)->vif_index;
@@ -126,7 +122,6 @@ static inline int rwnx_rx_chan_switch_ind(struct rwnx_hw *rwnx_hw,
     rwnx_radar_detection_enable_on_cur_channel(rwnx_hw);
 
 
-    REG_SW_CLEAR_PROFILING_CHAN(rwnx_hw, SW_PROF_CHAN_CTXT_SWTCH_BIT);
 
     return 0;
 }

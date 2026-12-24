@@ -11,7 +11,6 @@
 
 #include "rwnx_defs.h"
 #include "ipc_host.h"
-#include "rwnx_prof.h"
 
 /**
  * rwnx_irq_hdlr - IRQ handler
@@ -34,7 +33,6 @@ irqreturn_t rwnx_irq_hdlr(int irq, void *dev_id)
 void rwnx_task(unsigned long data)
 {
     struct rwnx_hw *rwnx_hw = (struct rwnx_hw *)data;
-    REG_SW_SET_PROFILING(rwnx_hw, SW_PROF_RWNX_IPC_IRQ_HDLR);
 
     //if (statuses & IPC_IRQ_E2A_RXDESC)
     //    rwnx_hw->stats.last_rx = now;
@@ -44,5 +42,4 @@ void rwnx_task(unsigned long data)
     spin_lock_bh(&rwnx_hw->tx_lock);
     rwnx_hwq_process_all(rwnx_hw);
     spin_unlock_bh(&rwnx_hw->tx_lock);
-    REG_SW_CLEAR_PROFILING(rwnx_hw, SW_PROF_RWNX_IPC_IRQ_HDLR);
 }

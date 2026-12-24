@@ -15,7 +15,6 @@
 #include "rwnx_defs.h"
 #include "rwnx_rx.h"
 #include "rwnx_tx.h"
-#include "rwnx_prof.h"
 #include "ipc_host.h"
 #include "rwnx_events.h"
 #include "rwnx_compat.h"
@@ -358,7 +357,6 @@ static void rwnx_rx_data_skb_forward(struct rwnx_hw *rwnx_hw, struct rwnx_vif *r
 
 	rx_skb->protocol = eth_type_trans(rx_skb, rwnx_vif->ndev);
 	memset(rx_skb->cb, 0, sizeof(rx_skb->cb));
-	REG_SW_SET_PROFILING(rwnx_hw, SW_PROF_IEEE80211RX);
 
 
 	filter_rx_tcp_ack(rwnx_hw, rx_skb->data, cpu_to_le16(rx_skb->len));
@@ -366,7 +364,6 @@ static void rwnx_rx_data_skb_forward(struct rwnx_hw *rwnx_hw, struct rwnx_vif *r
 	local_bh_disable();
 	netif_receive_skb(rx_skb);
 	local_bh_enable();
-	REG_SW_CLEAR_PROFILING(rwnx_hw, SW_PROF_IEEE80211RX);
 
 	rwnx_hw->stats.last_rx = jiffies;
 }
@@ -480,7 +477,6 @@ static bool rwnx_rx_data_skb(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
             if(RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_STATION || RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_P2P_CLIENT)
                 arpoffload_proc(rx_skb, rwnx_vif);
             memset(rx_skb->cb, 0, sizeof(rx_skb->cb));
-            REG_SW_SET_PROFILING(rwnx_hw, SW_PROF_IEEE80211RX);
 
 
             filter_rx_tcp_ack(rwnx_hw, rx_skb->data, cpu_to_le16(rx_skb->len));
@@ -488,7 +484,6 @@ static bool rwnx_rx_data_skb(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
             local_bh_disable();
             netif_receive_skb(rx_skb);
             local_bh_enable();
-            REG_SW_CLEAR_PROFILING(rwnx_hw, SW_PROF_IEEE80211RX);
 
             rwnx_hw->stats.last_rx = jiffies;
         }
@@ -1736,7 +1731,6 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
     bool resend = false, forward = true;
     const struct ethhdr *eth;
 
-    REG_SW_SET_PROFILING(rwnx_hw, SW_PROF_RWNXDATAIND);
     hw_rxhdr = (struct hw_rxhdr *)skb->data;
 
     if(hw_rxhdr->is_monitor_vif) {
@@ -2263,7 +2257,6 @@ check_len_update:
     }
 
 end:
-    REG_SW_CLEAR_PROFILING(rwnx_hw, SW_PROF_RWNXDATAIND);
     return 0;
 }
 

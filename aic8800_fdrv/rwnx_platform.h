@@ -85,16 +85,6 @@ struct rwnx_hw;
  *
  * @enabled: Set if embedded platform has been enabled (i.e. fw loaded and
  *          ipc started)
- * @enable: Configure communication with the fw (i.e. configure the transfers
- *         enable and register interrupt)
- * @disable: Stop communication with the fw
- * @deinit: Free all ressources allocated for the embedded platform
- * @get_address: Return the virtual address to access the requested address on
- *              the platform.
- * @ack_irq: Acknowledge the irq at link level.
- * @get_config_reg: Return the list (size + pointer) of registers to restore in
- * order to reload the platform while keeping the current configuration.
- *
  * @priv Private data for the link driver
  */
 struct rwnx_plat {
@@ -102,33 +92,16 @@ struct rwnx_plat {
     bool enabled;
     bool wait_disconnect_cb;
 
-    int (*enable)(struct rwnx_hw *rwnx_hw);
-    int (*disable)(struct rwnx_hw *rwnx_hw);
-    void (*deinit)(struct rwnx_plat *rwnx_plat);
-    u8* (*get_address)(struct rwnx_plat *rwnx_plat, int addr_name,
-                       unsigned int offset);
-    void (*ack_irq)(struct rwnx_plat *rwnx_plat);
-    int (*get_config_reg)(struct rwnx_plat *rwnx_plat, const u32 **list);
-
-    u8 priv[0] __aligned(sizeof(void *));
 };
 
-#define RWNX_ADDR(plat, base, offset)           \
-    plat->get_address(plat, base, offset)
-
-#define RWNX_REG_READ(plat, base, offset)               \
-    readl(plat->get_address(plat, base, offset))
-
-#define RWNX_REG_WRITE(val, plat, base, offset)         \
-    writel(val, plat->get_address(plat, base, offset))
 
 extern struct rwnx_plat *g_rwnx_plat;
 
 int rwnx_platform_init(struct rwnx_plat *rwnx_plat, void **platform_data);
 void rwnx_platform_deinit(struct rwnx_hw *rwnx_hw);
 
-int rwnx_platform_on(struct rwnx_hw *rwnx_hw, void *config);
-void rwnx_platform_off(struct rwnx_hw *rwnx_hw, void **config);
+int rwnx_platform_on(struct rwnx_hw *rwnx_hw);
+void rwnx_platform_off(struct rwnx_hw *rwnx_hw);
 
 int is_file_exist(char* name);
 void get_userconfig_txpwr_lvl_in_fdrv(txpwr_lvl_conf_t *txpwr_lvl);

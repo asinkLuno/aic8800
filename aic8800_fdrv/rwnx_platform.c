@@ -691,96 +691,9 @@ static int rwnx_plat_patch_load(struct rwnx_hw *rwnx_hw)
 }
 
 
-/**
- * rwnx_platform_reset() - Reset the platform
- *
- * @rwnx_plat: platform data
- */
-static int rwnx_platform_reset(struct rwnx_plat *rwnx_plat)
-{
-    u32 regval;
-
-    return 0;
-
-    /* the doc states that SOFT implies FPGA_B_RESET
-     * adding FPGA_B_RESET is clearer */
-    RWNX_REG_WRITE(SOFT_RESET | FPGA_B_RESET, rwnx_plat,
-                   RWNX_ADDR_SYSTEM, SYSCTRL_MISC_CNTL_ADDR);
-    msleep(100);
-
-    regval = RWNX_REG_READ(rwnx_plat, RWNX_ADDR_SYSTEM, SYSCTRL_MISC_CNTL_ADDR);
-
-    if (regval & SOFT_RESET) {
-        dev_err(rwnx_platform_get_dev(rwnx_plat), "reset: failed\n");
-        return -EIO;
-    }
-
-    RWNX_REG_WRITE(regval & ~FPGA_B_RESET, rwnx_plat,
-                   RWNX_ADDR_SYSTEM, SYSCTRL_MISC_CNTL_ADDR);
-    msleep(100);
-    return 0;
-}
-
-/**
- * rwmx_platform_save_config() - Save hardware config before reload
- *
- * @rwnx_plat: Pointer to platform data
- *
- * Return configuration registers values.
- */
-static void* rwnx_term_save_config(struct rwnx_plat *rwnx_plat)
-{
-    const u32 *reg_list;
-    u32 *reg_value, *res;
-    int i, size = 0;
-
-    if (rwnx_plat->get_config_reg) {
-        size = rwnx_plat->get_config_reg(rwnx_plat, &reg_list);
-    }
-
-    if (size <= 0)
-        return NULL;
-
-    res = kmalloc(sizeof(u32) * size, GFP_KERNEL);
-    if (!res)
-        return NULL;
-
-    reg_value = res;
-    for (i = 0; i < size; i++) {
-        *reg_value++ = RWNX_REG_READ(rwnx_plat, RWNX_ADDR_SYSTEM,
-                                     *reg_list++);
-    }
-
-    return res;
-}
 
 
 
-int rwnx_atoi2(char *value, int c_len)
-{
-    int len = 0;
-    int i = 0;
-    int result = 0;
-    int flag = 1;
-
-    if (value[0] == '-') {
-        flag = -1;
-        value++;
-    }
-    len = c_len;
-
-    for (i = 0;i < len ;i++) {
-        result = result * 10;
-        if (value[i] >= 48 && value[i] <= 57) {
-            result += value[i] - 48;
-        } else {
-            result = 0;
-            break;
-        }
-    }
-
-    return result * flag;
-}
 
 
 int rwnx_atoi(char *value)
@@ -1769,7 +1682,7 @@ static int rwnx_plat_userconfig_load(struct rwnx_hw *rwnx_hw) {
  *
  * Called by 802.11 part
  */
-int rwnx_platform_on(struct rwnx_hw *rwnx_hw, void *config)
+int rwnx_platform_on(struct rwnx_hw *rwnx_hw)
 {
     int ret = 0;
 
@@ -1804,30 +1717,9 @@ int rwnx_platform_on(struct rwnx_hw *rwnx_hw, void *config)
  *
  * Called by 802.11 part
  */
-void rwnx_platform_off(struct rwnx_hw *rwnx_hw, void **config)
+void rwnx_platform_off(struct rwnx_hw *rwnx_hw)
 {
-		tasklet_kill(&rwnx_hw->task);
-        rwnx_hw->plat->enabled = false;
-        return ;
-
-    if (!rwnx_hw->plat->enabled) {
-        if (config)
-            *config = NULL;
-        return;
-    }
-
-
-    if (config)
-        *config = rwnx_term_save_config(rwnx_hw->plat);
-
-    rwnx_hw->plat->disable(rwnx_hw);
-
     tasklet_kill(&rwnx_hw->task);
-
-
-
-    rwnx_platform_reset(rwnx_hw->plat);
-
     rwnx_hw->plat->enabled = false;
 }
 
