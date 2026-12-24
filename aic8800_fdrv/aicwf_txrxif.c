@@ -43,15 +43,6 @@ void aicwf_rxframe_queue_init_2(struct rx_frame_queue *pq, int max_len)
     memset(pq, 0, offsetof(struct rx_frame_queue, queuelist) + (sizeof(struct list_head)));
     pq->qmax = (u16)max_len;
     INIT_LIST_HEAD(&pq->queuelist);
-#if 0
-    memset(pq, 0, offsetof(struct rx_frame_queue, queuelist) + (sizeof(struct list_head) * num_prio));
-    pq->num_prio = (u16)num_prio;
-    pq->qmax = (u16)max_len;
-
-    for (prio = 0; prio < num_prio; prio++) {
-        INIT_LIST_HEAD(&pq->queuelist[prio]);
-    }
-#endif
 }
 
 //extern struct aic_sdio_dev *g_sdiodev;
@@ -69,11 +60,7 @@ void rxbuff_queue_flush(struct aicwf_rx_priv* rx_priv)
     list_for_each_safe(pos, n, head) {
         tempbuf = list_entry(pos, struct rx_buff, queue);
         list_del_init(&tempbuf->queue);
-#if 0
-        rxbuff_free(tempbuf);
-#else
         aicwf_prealloc_rxbuff_free(tempbuf, &rx_priv->rxbuff_lock);
-#endif
         pq->qcnt--;
     }
 }
@@ -90,11 +77,7 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
     }
     bus_if = dev_get_drvdata(dev);
     #if defined CONFIG_USB_SUPPORT && defined CONFIG_USB_NO_TRANS_DMA_MAP
-    #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 35))
     bus_if->cmd_buf = usb_alloc_coherent(bus_if->bus_priv.usb->udev, CMD_BUF_MAX, (in_interrupt() ? GFP_ATOMIC : GFP_KERNEL), &bus_if->bus_priv.usb->cmd_dma_trans_addr);
-    #else
-    bus_if->cmd_buf = usb_buffer_alloc(bus_if->bus_priv.usb->udev, CMD_BUF_MAX, (in_interrupt() ? GFP_ATOMIC : GFP_KERNEL), &bus_if->bus_priv.usb->cmd_dma_trans_addr);
-    #endif
     #else
     bus_if->cmd_buf = kzalloc(CMD_BUF_MAX, GFP_KERNEL);
     #endif
@@ -121,21 +104,14 @@ int aicwf_bus_init(uint bus_hdrlen, struct device *dev)
     bus_if->busrx_thread = kthread_run(usb_busrx_thread, (void *)bus_if->bus_priv.usb->rx_priv, "aicwf_busrx_thread");
     bus_if->bustx_thread = kthread_run(usb_bustx_thread, (void *)bus_if, "aicwf_bustx_thread");
 
-#if 1
 	//waiting for rx/tx thread init finish
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 14, 0)
 	while(bus_if->busrx_thread->__state != TASK_INTERRUPTIBLE ||
 		bus_if->bustx_thread->__state != TASK_INTERRUPTIBLE)
-#else
-	while(bus_if->busrx_thread->state != TASK_INTERRUPTIBLE ||
-		bus_if->bustx_thread->state != TASK_INTERRUPTIBLE)
-#endif
 	{
 		AICWFDBG(LOGINFO, "%s waiting for rx/tx thread init finish \r\n", __func__);
 		msleep(100);
 	}
 	//waiting for rx/tx thread Initialization finish
-#endif
 	
 #ifdef CONFIG_USB_MSG_IN_EP
 	if(bus_if->bus_priv.usb->msg_in_pipe)
@@ -231,11 +207,7 @@ void aicwf_bus_deinit(struct device *dev)
 
     if (bus_if->cmd_buf) {
         #if defined CONFIG_USB_SUPPORT && defined CONFIG_USB_NO_TRANS_DMA_MAP
-        #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 35))
         usb_free_coherent(bus_if->bus_priv.usb->udev, CMD_BUF_MAX, bus_if->cmd_buf, bus_if->bus_priv.usb->cmd_dma_trans_addr);
-        #else
-        usb_buffer_free(bus_if->bus_priv.usb->udev, CMD_BUF_MAX, bus_if->cmd_buf, bus_if->bus_priv.usb->cmd_dma_trans_addr);
-        #endif
         #else
         kfree(bus_if->cmd_buf);
         #endif
@@ -364,9 +336,6 @@ static bool aicwf_another_ptk(struct sk_buff *skb)
 #endif
 
 
-#if 0//AIDEN
-void rwnx_frame_parser(char* tag, char* data, unsigned long len);
-#endif
 
 #ifdef CONFIG_RX_TASKLET
 int aicwf_tasklet_rxframes(struct aicwf_rx_priv *rx_priv)
@@ -406,26 +375,6 @@ int aicwf_tasklet_rxframes(struct aicwf_rx_priv *rx_priv)
 		}
 #endif
 		if((skb->data[2] & USB_TYPE_CFG) != USB_TYPE_CFG) { // type : data
-#if 0
-			aggr_len = pkt_len + RX_HWHRD_LEN;
-			if (aggr_len & (RX_ALIGNMENT - 1))
-				adjust_len = roundup(aggr_len, RX_ALIGNMENT);
-			else
-				adjust_len = aggr_len;
-
-			skb_inblock = __dev_alloc_skb(aggr_len + CCMP_OR_WEP_INFO, GFP_ATOMIC);//8 is for ccmp mic or wep icv
-			if(skb_inblock == NULL){
-				txrx_err("no more space! skip!\n");
-				skb_pull(skb, adjust_len);
-				continue;
-			}
-
-			skb_put(skb_inblock, aggr_len);
-			memcpy(skb_inblock->data, data, aggr_len);
-#if 0//AIDEN	
-			rwnx_frame_parser((char*)__func__, skb_inblock->data + 60, aggr_len - 60);
-#endif
-#endif
 			rwnx_rxdataind_aicwf(rx_priv->usbdev->rwnx_hw, skb, (void *)rx_priv);
 			///TODO: here need to add rx data process
 			//skb_pull(skb, adjust_len);
@@ -905,13 +854,6 @@ int aicwf_process_msg_rxframes(struct aicwf_rx_priv *rx_priv)
         data = skb->data;
         pkt_len = (*skb->data | (*(skb->data + 1) << 8));
         //printk("p:%d, s:%d , %x\n", pkt_len, skb->len, data[2]);
-#if 0 //amsdu > 1600
-        if (pkt_len > 1600) {
-            dev_kfree_skb(skb);
-            atomic_dec(&rx_priv->rx_cnt);
-                continue;
-        }
-#endif
 
         if((skb->data[2] & USB_TYPE_CFG) != USB_TYPE_CFG) { // type : data
             aggr_len = pkt_len + RX_HWHRD_LEN;
@@ -929,9 +871,6 @@ int aicwf_process_msg_rxframes(struct aicwf_rx_priv *rx_priv)
 
             skb_put(skb_inblock, aggr_len);
             memcpy(skb_inblock->data, data, aggr_len);
-#if 0//AIDEN
-            rwnx_frame_parser((char*)__func__, skb_inblock->data + 60, aggr_len - 60);
-#endif
             rwnx_rxdataind_aicwf(rx_priv->usbdev->rwnx_hw, skb_inblock, (void *)rx_priv);
             ///TODO: here need to add rx data process
 

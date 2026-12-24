@@ -1254,19 +1254,6 @@ struct mm_set_coex_req
     u32_l coex_timeslot[2];
 };
 
-#if 0
-struct mm_set_rf_config_req
-{
-    u8_l def_band;
-    u8_l config_type;
-    u16_l offset;
-    u16_l len;
-    u16_l set;
-    u32_l rx_gain_24g[48][4];
-    u32_l rx_gain_5g[32][4];
-    u32_l tx_gain[32];
-};
-#endif
 struct mm_set_rf_config_req
 {
     u8_l table_sel;

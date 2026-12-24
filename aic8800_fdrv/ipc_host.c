@@ -328,17 +328,12 @@ void ipc_host_init(struct ipc_host_env_tag *env,
 
     // Reset the environments
     // Reset the IPC Shared memory
-#if 0
-    /* check potential platform bug on multiple stores */
-    memset(shared_env_ptr, 0, sizeof(struct ipc_shared_env_tag));
-#else
     dst = (unsigned int *)shared_env_ptr;
     size = (unsigned int)sizeof(struct ipc_shared_env_tag);
     for (i=0; i < size; i+=4)
     {
         *dst++ = 0;
     }
-#endif
     // Reset the IPC Host environment
     memset(env, 0, sizeof(struct ipc_host_env_tag));
 

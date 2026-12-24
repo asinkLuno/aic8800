@@ -412,11 +412,7 @@ u16 rwnx_select_txq(struct rwnx_vif *rwnx_vif, struct sk_buff *skb)
         } else {
             /* use the data classifier to determine what 802.1d tag the
              * data frame has */
-            #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 14, 0)
-            skb->priority = cfg80211_classify8021d(skb) & IEEE80211_QOS_CTL_TAG1D_MASK;
-            #else
             skb->priority = cfg80211_classify8021d(skb, NULL) & IEEE80211_QOS_CTL_TAG1D_MASK;
-            #endif
         }
         if (sta->acm)
             rwnx_downgrade_ac(sta, skb);
@@ -546,19 +542,6 @@ static struct rwnx_sta *rwnx_get_tx_priv(struct rwnx_vif *rwnx_vif,
  */
 static int rwnx_prep_tx(struct rwnx_hw *rwnx_hw, struct rwnx_txhdr *txhdr)
 {
-#if 0
-    struct rwnx_sw_txhdr *sw_txhdr = txhdr->sw_hdr;
-    struct rwnx_hw_txhdr *hw_txhdr = &txhdr->hw_hdr;
-    dma_addr_t dma_addr;
-
-    /* MAP (and sync) memory for DMA */
-    dma_addr = dma_map_single(rwnx_hw->dev, hw_txhdr,
-                              sw_txhdr->map_len, DMA_BIDIRECTIONAL);
-    if (WARN_ON(dma_mapping_error(rwnx_hw->dev, dma_addr)))
-        return -1;
-
-    sw_txhdr->dma_addr = dma_addr;
-#endif
     return 0;
 }
 
@@ -626,21 +609,11 @@ void rwnx_tx_push(struct rwnx_hw *rwnx_hw, struct rwnx_txhdr *txhdr, int flags)
 #ifdef CREATE_TRACE_POINTS
     trace_push_desc(skb, sw_txhdr, flags);
 #endif
-    #if 0
-    txq->credits--;
-    #endif
     txq->pkt_pushed[user]++;
     //printk("txq->credits=%d\n",txq->credits);
-    #if 0
-    if (txq->credits <= 0)
-        rwnx_txq_stop(txq, RWNX_TXQ_STOP_FULL);
-    #endif
 
     if (txq->push_limit)
         txq->push_limit--;
-#if 0
-    rwnx_ipc_txdesc_push(rwnx_hw, &sw_txhdr->desc, skb, hw_queue, user);
-#else
 #ifdef  AICWF_SDIO_SUPPORT
     if( ((sw_txhdr->desc.host.flags & TXU_CNTRL_MGMT) && \
 	((*(skb->data+sw_txhdr->headroom)==0xd0) || (*(skb->data+sw_txhdr->headroom)==0x10) || (*(skb->data+sw_txhdr->headroom)==0x30))) || \
@@ -707,10 +680,6 @@ void rwnx_tx_push(struct rwnx_hw *rwnx_hw, struct rwnx_txhdr *txhdr, int flags)
     }
     aicwf_frame_tx((void *)(rwnx_hw->usbdev), skb);
 #endif
-#endif
-    #if 0
-    txq->hwq->credits[user]--;
-    #endif
     rwnx_hw->stats.cfm_balance[hw_queue]++;
 }
 
@@ -739,14 +708,6 @@ static void rwnx_tx_retry(struct rwnx_hw *rwnx_hw, struct sk_buff *skb,
 
     if (!sw_retry) {
         /* update sw desc */
-		#if 0
-        sw_txhdr->desc.host.sn = cfm->sn;
-        sw_txhdr->desc.host.pn[0] = cfm->pn[0];
-        sw_txhdr->desc.host.pn[1] = cfm->pn[1];
-        sw_txhdr->desc.host.pn[2] = cfm->pn[2];
-        sw_txhdr->desc.host.pn[3] = cfm->pn[3];
-        sw_txhdr->desc.host.timestamp = cfm->timestamp;
-		#endif
 		sw_txhdr->desc.host.flags |= TXU_CNTRL_RETRY;
 
         #ifdef CONFIG_RWNX_AMSDUS_TX
@@ -1064,13 +1025,9 @@ int aic_br_client_tx(struct rwnx_vif *vif, struct sk_buff **pskb)
 
 		/* mac_clone_handle_frame(priv, skb); */
 
-#if (LINUX_VERSION_CODE <= KERNEL_VERSION(2, 6, 35))
-		br_port = vif->ndev->br_port;
-#else   /* (LINUX_VERSION_CODE <= KERNEL_VERSION(2, 6, 35)) */
 		rcu_read_lock();
 		br_port = rcu_dereference(vif->ndev->rx_handler_data);
 		rcu_read_unlock();
-#endif /* (LINUX_VERSION_CODE <= KERNEL_VERSION(2, 6, 35)) */
 #ifdef BR_SUPPORT_DEBUG
 		printk("SA=%pM, br_mac=%pM, type=0x%x, da[0]=%x, scdb=%pM, vif_type=%d\n", skb->data + MACADDRLEN,  vif->br_mac, *((unsigned short *)(skb->data + MACADDRLEN * 2)),
 			skb->data[0], vif->scdb_mac,RWNX_VIF_TYPE(vif));
@@ -1090,7 +1047,6 @@ int aic_br_client_tx(struct rwnx_vif *vif, struct sk_buff **pskb)
 		{
 			/*			if (priv->dev->br_port &&
 			 *				 !memcmp(skb->data+MACADDRLEN, priv->br_mac, MACADDRLEN)) { */
-#if 1
 			if (*((unsigned short *)(skb->data + MACADDRLEN * 2)) == __constant_htons(ETH_P_8021Q)) {
 				is_vlan_tag = 1;
 				vlan_hdr = *((unsigned short *)(skb->data + MACADDRLEN * 2 + 2));
@@ -1105,7 +1061,6 @@ int aic_br_client_tx(struct rwnx_vif *vif, struct sk_buff **pskb)
 
 			if (*((unsigned short *)(skb->data + MACADDRLEN * 2)) == __constant_htons(ETH_P_IP)) {
 				if (memcmp(vif->scdb_mac, skb->data + MACADDRLEN, MACADDRLEN)) {
-	#if 1
 					void *scdb_findEntry(struct rwnx_vif *vif, unsigned char *macAddr, unsigned char *ipAddr);
 
 					vif->scdb_entry = (struct nat25_network_db_entry *)scdb_findEntry(vif,
@@ -1116,7 +1071,6 @@ int aic_br_client_tx(struct rwnx_vif *vif, struct sk_buff **pskb)
 						vif->scdb_entry->ageing_timer = jiffies;
 						do_nat25 = 0;
 					}
-	#endif
 				} else {
 					if (vif->scdb_entry) {
 						vif->scdb_entry->ageing_timer = jiffies;
@@ -1128,9 +1082,7 @@ int aic_br_client_tx(struct rwnx_vif *vif, struct sk_buff **pskb)
 				}
 			}
 			spin_unlock_bh(&vif->br_ext_lock);
-#endif /* 1 */
 			if (do_nat25) {
-				#if 1
 				int nat25_db_handle(struct rwnx_vif *vif, struct sk_buff *skb, int method);
 				if (nat25_db_handle(vif, skb, NAT25_CHECK) == 0) {
 					struct sk_buff *newskb;
@@ -1165,11 +1117,7 @@ int aic_br_client_tx(struct rwnx_vif *vif, struct sk_buff **pskb)
 					printk("%s(): skb_is_nonlinear!!\n", __FUNCTION__);
 
 
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(2, 6, 18))
-				res = skb_linearize(skb, GFP_ATOMIC);
-#else	/* (LINUX_VERSION_CODE < KERNEL_VERSION(2, 6, 18)) */
 				res = skb_linearize(skb);
-#endif /* (LINUX_VERSION_CODE < KERNEL_VERSION(2, 6, 18)) */
 				if (res < 0) {
 					printk("TX DROP: skb_linearize fail!\n");
 					/* goto free_and_stop; */
@@ -1190,7 +1138,6 @@ int aic_br_client_tx(struct rwnx_vif *vif, struct sk_buff **pskb)
 					/* return -1; */ /* return -1 will cause system crash on 2011/08/30! */
 					return 0;
 				}
-				#endif
 			}
 
 			memcpy(skb->data + MACADDRLEN, vif->ndev->dev_addr, MACADDRLEN);
@@ -1205,20 +1152,6 @@ int aic_br_client_tx(struct rwnx_vif *vif, struct sk_buff **pskb)
 				*((unsigned short *)(skb->data + MACADDRLEN * 2 + 2)) = vlan_hdr;
 			}
 		}
-#if 0
-		else {
-			if (*((unsigned short *)(skb->data + MACADDRLEN * 2)) == __constant_htons(ETH_P_8021Q))
-				is_vlan_tag = 1;
-
-			if (is_vlan_tag) {
-				if (ICMPV6_MCAST_MAC(skb->data) && ICMPV6_PROTO1A_VALN(skb->data))
-					memcpy(skb->data + MACADDRLEN, GET_MY_HWADDR(padapter), MACADDRLEN);
-			} else {
-				if (ICMPV6_MCAST_MAC(skb->data) && ICMPV6_PROTO1A(skb->data))
-					memcpy(skb->data + MACADDRLEN, GET_MY_HWADDR(padapter), MACADDRLEN);
-			}
-		}
-#endif /* 0 */
 
 		/* check if SA is equal to our MAC */
 		if (memcmp(skb->data + MACADDRLEN, vif->ndev->dev_addr, MACADDRLEN)) {
@@ -1283,13 +1216,9 @@ int intf_tx(struct rwnx_hw *priv,struct msg_buf *msg)
 		 if (1) {//(check_fwstate(&padapter->mlmepriv, WIFI_STATION_STATE | WIFI_ADHOC_STATE) == _TRUE) {
 			 void *br_port = NULL;
 
-	#if (LINUX_VERSION_CODE <= KERNEL_VERSION(2, 6, 35))
-			 br_port = rwnx_vif->ndev->br_port;
-	#else
 			 rcu_read_lock();
 			 br_port = rcu_dereference(rwnx_vif->ndev->rx_handler_data);
 			 rcu_read_unlock();
-	#endif
 
 			 if (br_port) {
 				 s32 res = aic_br_client_tx(rwnx_vif, &skb);
@@ -1384,14 +1313,6 @@ int intf_tx(struct rwnx_hw *priv,struct msg_buf *msg)
 	/* Fill-in TX descriptor */
 	frame_oft = sizeof(struct rwnx_txhdr) - offsetof(struct rwnx_txhdr, hw_hdr)
 				+ hdr_pads;// + sizeof(*eth);
-#if 0
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-	desc->host.packet_addr[0] = sw_txhdr->dma_addr + frame_oft;
-	desc->host.packet_cnt = 1;
-#else
-	desc->host.packet_addr = sw_txhdr->dma_addr + frame_oft;
-#endif
-#endif
 	desc->host.status_desc_addr = sw_txhdr->dma_addr;
 
 	spin_lock_bh(&rwnx_hw->tx_lock);
@@ -1500,13 +1421,9 @@ netdev_tx_t rwnx_start_xmit(struct sk_buff *skb, struct net_device *dev)
     if (1) {//(check_fwstate(&padapter->mlmepriv, WIFI_STATION_STATE | WIFI_ADHOC_STATE) == _TRUE) {
         void *br_port = NULL;
 
-	#if (LINUX_VERSION_CODE <= KERNEL_VERSION(2, 6, 35))
-        br_port = rwnx_vif->ndev->br_port;
-	#else
         rcu_read_lock();
         br_port = rcu_dereference(rwnx_vif->ndev->rx_handler_data);
         rcu_read_unlock();
-	#endif
 
         if (br_port) {
             s32 res = aic_br_client_tx(rwnx_vif, &skb);
@@ -1600,14 +1517,6 @@ netdev_tx_t rwnx_start_xmit(struct sk_buff *skb, struct net_device *dev)
     /* Fill-in TX descriptor */
     frame_oft = sizeof(struct rwnx_txhdr) - offsetof(struct rwnx_txhdr, hw_hdr)
                 + hdr_pads;// + sizeof(*eth);
- #if 0
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-    desc->host.packet_addr[0] = sw_txhdr->dma_addr + frame_oft;
-    desc->host.packet_cnt = 1;
-#else
-    desc->host.packet_addr = sw_txhdr->dma_addr + frame_oft;
-#endif
-#endif
     desc->host.status_desc_addr = sw_txhdr->dma_addr;
 
     spin_lock_bh(&rwnx_hw->tx_lock);
@@ -1649,12 +1558,8 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
 int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
                          struct ieee80211_channel *channel, bool offchan,
                          unsigned int wait, const u8* buf, size_t len,
-                    #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 2, 0))
                          bool no_cck,
-                    #endif
-                    #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 3, 0))
                          bool dont_wait_for_ack,
-                    #endif
                          u64 *cookie)
 #endif /* LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0) */
 {
@@ -1673,11 +1578,9 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
     #else
     u64 cookie_val = 0;
     #endif
-    #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
     const u8 *buf = params->buf;
     size_t len = params->len;
     bool no_cck = params->no_cck;
-    #endif
     headroom = sizeof(struct rwnx_txhdr);
     frame_len = len;
 
@@ -1733,16 +1636,8 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
     /* Copy the provided data */
     memcpy(data, buf, frame_len);
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 15, 0))
     robust = ieee80211_is_robust_mgmt_frame(skb);
-#else
-	if (skb->len < 25){
-		robust = false;
-	}
-	robust = ieee80211_is_robust_mgmt_frame((void *)skb->data);
-#endif
 
-    #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 16, 0))
     /* Update CSA counter if present */
     if (unlikely(params->n_csa_offsets) &&
         vif->wdev.iftype == NL80211_IFTYPE_AP &&
@@ -1754,7 +1649,6 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
             data[params->csa_offsets[i]] = vif->ap.csa->count;
         }
     }
-    #endif /* LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0) */
 
     /*
      * Go back to the beginning of the allocated data area
@@ -1827,14 +1721,6 @@ int rwnx_start_mgmt_xmit(struct rwnx_vif *vif, struct rwnx_sta *sta,
     }
 
     frame_oft = sizeof(struct rwnx_txhdr) - offsetof(struct rwnx_txhdr, hw_hdr);
-	#if 0
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-    desc->host.packet_addr[0] = sw_txhdr->dma_addr + frame_oft;
-    desc->host.packet_cnt = 1;
-#else
-    desc->host.packet_addr = sw_txhdr->dma_addr + frame_oft;
-#endif
-	#endif
     desc->host.status_desc_addr = sw_txhdr->dma_addr;
 
     //----------------------------------------------------------------------
@@ -1906,13 +1792,7 @@ void rwnx_probersp_work(struct work_struct *work)
 	memcpy (mgmt->da, rsp->da, ETH_ALEN);
 	rsp->in_use = false;
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 15, 0))
 	robust = ieee80211_is_robust_mgmt_frame(skb);
-#else
-	if (skb->len < 25)
-		robust = false;
-	robust = ieee80211_is_robust_mgmt_frame((void *)skb->data);
-#endif
 
 	sta = rwnx_retrieve_sta(rwnx_hw, rwnx_vif, mgmt->da, mgmt->frame_control, true);
 	if (sta) {
@@ -1996,14 +1876,6 @@ free_use:
  *  - If possible (i.e. credit available and not in PS) the pkt is pushed
  *    to fw
  */
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(3, 11, 0))
-#define IEEE80211_RADIOTAP_MCS_HAVE_STBC	0x20
-#define IEEE80211_RADIOTAP_MCS_STBC_MASK	0x60
-#define IEEE80211_RADIOTAP_MCS_STBC_SHIFT	5
-#endif
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(3, 15, 0))
-#define IEEE80211_RADIOTAP_CODING_LDPC_USER0			0x01
-#endif
 
 netdev_tx_t rwnx_start_monitor_if_xmit(struct sk_buff *skb, struct net_device *dev)
 {
@@ -2223,20 +2095,6 @@ netdev_tx_t rwnx_start_monitor_if_xmit(struct sk_buff *skb, struct net_device *d
         }
     }
 
-    #if 0
-    // dump buffer
-    tmp_len = 128;
-    if (skb->len < 128) {
-        tmp_len = skb->len;
-    }
-    for (idx = 0; idx < tmp_len; idx+=16) {
-        printk("[%04X] %02X %02X %02X %02X %02X %02X %02X %02X   %02X %02X %02X %02X %02X %02X %02X %02X\n", idx,
-            rtap_buf[idx+0],rtap_buf[idx+1],rtap_buf[idx+2],rtap_buf[idx+3],
-            rtap_buf[idx+4],rtap_buf[idx+5],rtap_buf[idx+6],rtap_buf[idx+7],
-            rtap_buf[idx+8],rtap_buf[idx+9],rtap_buf[idx+10],rtap_buf[idx+11],
-            rtap_buf[idx+12],rtap_buf[idx+13],rtap_buf[idx+14],rtap_buf[idx+15]);
-    }
-    #endif
 
     /* Get the STA id and TID information */
     sta = rwnx_get_tx_priv(vif, skb, &tid);
@@ -2268,11 +2126,7 @@ netdev_tx_t rwnx_start_monitor_if_xmit(struct sk_buff *skb, struct net_device *d
     /* Copy the provided data */
     memcpy(data, pframe, frame_len);
     robust = ieee80211_is_robust_mgmt_frame(
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(3, 15, 0))
-		(void*)skb_mgmt
-#else
 		skb_mgmt
-#endif
 		);
     skb_push(skb_mgmt, headroom);
     /* Fill the TX Header */
@@ -2309,18 +2163,7 @@ netdev_tx_t rwnx_start_monitor_if_xmit(struct sk_buff *skb, struct net_device *d
         desc->host.flags |= TXU_CNTRL_MGMT_ROBUST;
     }
     frame_oft = sizeof(struct rwnx_txhdr) - offsetof(struct rwnx_txhdr, hw_hdr);
-	#if 0
-    #ifdef CONFIG_RWNX_SPLIT_TX_BUF
-    desc->host.packet_addr[0] = sw_txhdr->dma_addr + frame_oft;
-    desc->host.packet_len[0] = frame_len;
-    desc->host.packet_cnt = 1;
-    #else
-    desc->host.packet_addr = sw_txhdr->dma_addr + frame_oft;
-    desc->host.packet_len = frame_len;
-    #endif
-	#else
 	desc->host.packet_len = frame_len;
-	#endif
 
     desc->host.status_desc_addr = sw_txhdr->dma_addr;
 
@@ -2438,15 +2281,6 @@ int rwnx_txdatacfm(void *pthis, void *host_id)
     /* STA may have disconnect (and txq stopped) when buffers were stored
        in fw. In this case do nothing when they're returned */
     if (txq->idx != TXQ_INACTIVE) {
-        #if 0
-        if (txhdr->hw_hdr.cfm.credits) {
-            txq->credits += txhdr->hw_hdr.cfm.credits;
-            if (txq->credits <= 0)
-                rwnx_txq_stop(txq, RWNX_TXQ_STOP_FULL);
-            else if (txq->credits > 0)
-                rwnx_txq_start(txq, RWNX_TXQ_STOP_FULL);
-        }
-        #endif
 
         /* continue service period */
         if (unlikely(txq->push_limit && !rwnx_txq_is_full(txq))) {

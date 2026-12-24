@@ -55,9 +55,6 @@ enum rx_status_bits
 // @}
 
 //#ifdef CONFIG_RWNX_MON_DATA
-#if 0
-#define RX_MACHDR_BACKUP_LEN    64
-#endif
 
 struct rx_vector_1_old {
     /** Receive Vector 1a */
@@ -279,16 +276,6 @@ struct hw_vect {
 };
 
 //#ifdef CONFIG_RWNX_MON_DATA
-#if 0
-/// MAC header backup descriptor
-struct mon_machdrdesc
-{
-    /// Length of the buffer
-    u32 buf_len;
-    /// Buffer containing mac header, LLC and SNAP
-    u8 buffer[RX_MACHDR_BACKUP_LEN];
-};
-#endif
 
 struct hw_rxhdr {
     /** RX vector */
@@ -318,10 +305,6 @@ struct hw_rxhdr {
     u32    flags_sta_idx      : 8;    // 0xFF if invalid STA index
     u32    flags_dst_idx      : 8;    // 0xFF if unknown destination STA
 //#ifdef CONFIG_RWNX_MON_DATA
-#if 0
-    /// MAC header backup descriptor (used only for MSDU when there is a monitor and a data interface)
-    struct mon_machdrdesc mac_hdr_backup;
-#endif
     /** Pattern indicating if the buffer is available for the driver */
     u32    pattern;
 };
@@ -373,36 +356,13 @@ int reord_need_check(struct reord_ctrl *preorder_ctrl, u16 seq_num);
 int reord_rxframe_enqueue(struct reord_ctrl *preorder_ctrl, struct recv_msdu *prframe);
 void reord_timeout_worker(struct work_struct *work);
 int reord_single_frame_ind(struct aicwf_rx_priv *rx_priv, struct recv_msdu *prframe);
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,14,0)
-void reord_timeout_handler (ulong data);
-#else
 void reord_timeout_handler (struct timer_list *t);
-#endif
 
 #endif
 void rwnx_rxdata_process_amsdu(struct rwnx_hw *rwnx_hw, struct sk_buff *skb, u8 vif_idx,
                                         struct sk_buff_head *list);
 
 #ifdef CONFIG_HE_FOR_OLD_KERNEL
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 4, 197)
-struct element {
-    u8 id;
-    u8 datalen;
-    u8 data[];
-};
-/* element iteration helpers */
-#define for_each_element(_elem, _data, _datalen)			\
-	for (_elem = (const struct element *)(_data);			\
-	     (const u8 *)(_data) + (_datalen) - (const u8 *)_elem >=	\
-		(int)sizeof(*_elem) &&					\
-	     (const u8 *)(_data) + (_datalen) - (const u8 *)_elem >=	\
-		(int)sizeof(*_elem) + _elem->datalen;			\
-	     _elem = (const struct element *)(_elem->data + _elem->datalen))
-
-#define for_each_element_id(element, _id, data, datalen)		\
-	for_each_element(element, data, datalen)			\
-		if (element->id == (_id))
-#endif
 #endif
 
 #endif /* _RWNX_RX_H_ */

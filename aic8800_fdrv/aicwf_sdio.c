@@ -735,22 +735,6 @@ static int aicwf_sdio_bus_txmsg(struct device *dev, u8 *msg, uint msglen)
     }
 
     complete(&bus_if->bustx_trgg);
-    #if 0
-    if (sdiodev->tx_priv->cmd_txstate) {
-        int timeout = msecs_to_jiffies(CMD_TX_TIMEOUT);
-        ret = wait_event_interruptible_timeout(sdiodev->tx_priv->cmd_txdone_wait, \
-                                            !(sdiodev->tx_priv->cmd_txstate), timeout);
-    }
-
-    if (!sdiodev->tx_priv->cmd_txstate && sdiodev->tx_priv->cmd_tx_succ) {
-        ret = 0;
-    } else {
-        sdio_err("send faild:%d, %d,%x\n", sdiodev->tx_priv->cmd_txstate, sdiodev->tx_priv->cmd_tx_succ, ret);
-        ret = -EIO;
-    }
-
-    return ret;
-    #endif
     return 0;
 }
 
@@ -899,14 +883,8 @@ static int aicwf_sdio_bus_start(struct device *dev)
     struct aic_sdio_dev *sdiodev = bus_if->bus_priv.sdio;
     int ret = 0;
 
-#if 1
     sdio_claim_host(sdiodev->func);
     sdio_claim_irq(sdiodev->func, aicwf_sdio_hal_irqhandler);
-#else
-    //since we have func2 we don't register irq handler
-    sdio_claim_irq(sdiodev->func, NULL);
-    sdiodev->func->irq_handler = (sdio_irq_handler_t *)aicwf_sdio_hal_irqhandler;
-#endif
     //enable sdio interrupt
     ret = aicwf_sdio_writeb(sdiodev, SDIOWIFI_INTR_CONFIG_REG, 0x07);
     sdio_release_host(sdiodev->func);
@@ -988,17 +966,9 @@ static int aicwf_sdio_pwrctl_thread(void *data)
     return 0;
 }
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,14,0)
-static void aicwf_sdio_bus_pwrctl(ulong data)
-#else
 static void aicwf_sdio_bus_pwrctl(struct timer_list *t)
-#endif
 {
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,14,0)
-    struct aic_sdio_dev *sdiodev = (struct aic_sdio_dev *) data;
-#else
     struct aic_sdio_dev *sdiodev = from_timer(sdiodev, t, timer);
-#endif
 
     if (sdiodev->bus_if->state == BUS_DOWN_ST) {
         sdio_err("bus down\n");
@@ -1213,13 +1183,7 @@ void *aicwf_sdio_bus_init(struct aic_sdio_dev *sdiodev)
     init_waitqueue_head(&tx_priv->cmd_txdone_wait);
     atomic_set(&tx_priv->tx_pktcnt, 0);
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,14,0)
-    init_timer(&sdiodev->timer);
-    sdiodev->timer.data = (ulong) sdiodev;
-    sdiodev->timer.function = aicwf_sdio_bus_pwrctl;
-#else
     timer_setup(&sdiodev->timer, aicwf_sdio_bus_pwrctl, 0);
-#endif
     init_completion(&sdiodev->pwrctrl_trgg);
 #ifdef AICWF_SDIO_SUPPORT
     sdiodev->pwrctl_tsk = kthread_run(aicwf_sdio_pwrctl_thread, sdiodev, "aicwf_pwrctl");

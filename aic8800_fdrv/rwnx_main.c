@@ -154,7 +154,6 @@ extern char country_code[];
     .ppe_thres = {0x08, 0x1c, 0x07},                            \
 }
 #else
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
 #define RWNX_HE_CAPABILITIES                                    \
 {                                                               \
     .has_he = false,                                            \
@@ -184,7 +183,6 @@ extern char country_code[];
     },                                                          \
     .ppe_thres = {0x08, 0x1c, 0x07},                            \
 }
-#endif
 #endif
 
 #define RATE(_bitrate, _hw_rate, _flags) {      \
@@ -350,13 +348,9 @@ static struct ieee80211_supported_band rwnx_band_2GHz = {
     .bitrates   = rwnx_ratetable,
     .n_bitrates = ARRAY_SIZE(rwnx_ratetable),
     .ht_cap     = RWNX_HT_CAPABILITIES,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0)
     .vht_cap    = RWNX_VHT_CAPABILITIES,
-#endif
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
     .iftype_data = &rwnx_he_capa,
     .n_iftype_data = 1,
-#endif
 };
 
 //#ifdef USE_5G
@@ -366,13 +360,9 @@ static struct ieee80211_supported_band rwnx_band_5GHz = {
     .bitrates   = &rwnx_ratetable[4],
     .n_bitrates = ARRAY_SIZE(rwnx_ratetable) - 4,
     .ht_cap     = RWNX_HT_CAPABILITIES,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0)
     .vht_cap    = RWNX_VHT_CAPABILITIES,
-#endif
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
     .iftype_data = &rwnx_he_capa,
     .n_iftype_data = 1,
-#endif
 };
 //#endif
 
@@ -387,12 +377,10 @@ static struct ieee80211_iface_limit rwnx_limits[] = {
     { .max = 1,
 #endif
       .types = BIT(NL80211_IFTYPE_P2P_CLIENT) | BIT(NL80211_IFTYPE_P2P_GO)},
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 7, 0)
 #ifndef CONFIG_USE_P2P0
     { .max = 1,
       .types = BIT(NL80211_IFTYPE_P2P_DEVICE),
     }
-#endif
 #endif
 };
 
@@ -469,13 +457,11 @@ rwnx_default_mgmt_stypes[NUM_NL80211_IFTYPES] = {
                BIT(IEEE80211_STYPE_DEAUTH >> 4) |
                BIT(IEEE80211_STYPE_ACTION >> 4)),
     },
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 7, 0)
     [NL80211_IFTYPE_P2P_DEVICE] = {
         .tx = 0xffff,
         .rx = (BIT(IEEE80211_STYPE_ACTION >> 4) |
                BIT(IEEE80211_STYPE_PROBE_REQ >> 4)),
     },
-#endif
     [NL80211_IFTYPE_MESH_POINT] = {
         .tx = 0xffff,
         .rx = (BIT(IEEE80211_STYPE_ACTION >> 4) |
@@ -694,66 +680,6 @@ void rwnx_frame_parser(char* tag, char* data, unsigned long len){
 		AICWFDBG(LOGDATA, "%s %s", tag, print_data);
 	}
 
-#if 0
-	if(data[0] == ASSOC_REQ){
-		printk("%s %s ASSOC_REQ \r\n", __func__, tag);
-	}else if(data[0] == ASSOC_RSP){
-		printk("%s %s ASSOC_RSP \r\n", __func__, tag);
-	}else if(data[0] == PROBE_REQ){
-		printk("%s %s PROBE_REQ \r\n", __func__, tag);
-	}else if(data[0] == PROBE_RSP){
-		printk("%s %s PROBE_RSP \r\n", __func__, tag);
-	}else if(data[0] == ACTION){
-		printk("%s %s ACTION ", __func__, tag);
-		if(data[ACTION_MAC_HDR_LEN] == 0x04 && data[ACTION_MAC_HDR_LEN + 6] == 0x00){
-			printk("GO NEG REQ \r\n");
-		}else if(data[ACTION_MAC_HDR_LEN] == 0x04 && data[ACTION_MAC_HDR_LEN + 6] == 0x01){
-			printk("GO NEG RSP \r\n");
-		}else if(data[ACTION_MAC_HDR_LEN] == 0x04 && data[ACTION_MAC_HDR_LEN + 6] == 0x02){
-			printk("GO NEG CFM \r\n");
-		}else if(data[ACTION_MAC_HDR_LEN] == 0x04 && data[ACTION_MAC_HDR_LEN + 6] == 0x03){
-			printk("P2P INV REQ \r\n");
-		}else if(data[ACTION_MAC_HDR_LEN] == 0x04 && data[ACTION_MAC_HDR_LEN + 6] == 0x04){
-			printk("P2P INV RSP \r\n");
-		}else if(data[ACTION_MAC_HDR_LEN] == 0x04 && data[ACTION_MAC_HDR_LEN + 6] == 0x05){
-			printk("DD REQ \r\n");
-		}else if(data[ACTION_MAC_HDR_LEN] == 0x04 && data[ACTION_MAC_HDR_LEN + 6] == 0x06){
-			printk("DD RSP \r\n");
-		}else if(data[ACTION_MAC_HDR_LEN] == 0x04 && data[ACTION_MAC_HDR_LEN + 6] == 0x07){
-			printk("PD REQ \r\n");
-		}else if(data[ACTION_MAC_HDR_LEN] == 0x04 && data[ACTION_MAC_HDR_LEN + 6] == 0x08){
-			printk("PD RSP \r\n");
-		}else{
-			printk("\r\n");
-		}
-
-	}else if(data[0] == AUTH){
-		printk("%s %s AUTH \r\n", __func__, tag);
-	}else if(data[0] == DEAUTH){
-		printk("%s %s DEAUTH \r\n", __func__, tag);
-	}else if(data[0] == QOS){
-		if(data[QOS_MAC_HDR_LEN + 6] == 0x88 && data[QOS_MAC_HDR_LEN + 7] == 0x8E){
-			printk("%s %s QOS 802.1X ", __func__, tag);
-			if(data[QOS_MAC_HDR_LEN + 9] == 0x03){
-				printk("EAPOL");
-			}else if(data[QOS_MAC_HDR_LEN + 9] == 0x00){
-				printk("EAP PACKAGE ");
-				if(data[QOS_MAC_HDR_LEN + 12] == 0x01){
-					printk("EAP REQ\r\n");
-				}else if(data[QOS_MAC_HDR_LEN + 12] == 0x02){
-					printk("EAP RSP\r\n");
-				}else if(data[QOS_MAC_HDR_LEN + 12] == 0x04){
-					printk("EAP FAIL\r\n");
-				}else{
-					printk("\r\n");
-				}
-			}else if(data[QOS_MAC_HDR_LEN + 9] == 0x01){
-				printk("EAP START \r\n");
-
-			}
-		}
-	}
-#endif
 }
 
 /*********************************************************************
@@ -1025,7 +951,6 @@ static void rwnx_del_csa(struct rwnx_vif *vif)
     kfree(csa);
     vif->ap.csa = NULL;
 }
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 16, 0)
 static void rwnx_csa_finish(struct work_struct *ws)
 {
 
@@ -1070,18 +995,9 @@ static void rwnx_csa_finish(struct work_struct *ws)
     }
 
     if (error) {
-        #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 16, 0))
         cfg80211_stop_iface(rwnx_hw->wiphy, &vif->wdev, GFP_KERNEL);
-        #else
-        cfg80211_disconnected(vif->ndev, 0, NULL, 0, 0, GFP_KERNEL);
-        #endif
     } else {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0))
         wiphy_lock(rwnx_hw->wiphy);
-#else
-        mutex_lock(&vif->wdev.mtx);
-        __acquire(&vif->wdev.mtx);
-#endif
         spin_lock_bh(&rwnx_hw->cb_lock);
         rwnx_chanctx_unlink(vif);
         rwnx_chanctx_link(vif, csa->ch_idx, &csa->chandef);
@@ -1100,16 +1016,10 @@ static void rwnx_csa_finish(struct work_struct *ws)
 #else
 		cfg80211_ch_switch_notify(vif->ndev, &csa->chandef);
 #endif
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0))
         wiphy_unlock(rwnx_hw->wiphy);
-#else
-        mutex_unlock(&vif->wdev.mtx);
-        __release(&vif->wdev.mtx);
-#endif
     }
     rwnx_del_csa(vif);
 }
-#endif
 
 /**
  * rwnx_external_auth_enable - Enable external authentication on a vif
@@ -1221,17 +1131,9 @@ finish:
 	mod_timer(&rwnx_vif->steer_timer, jiffies + msecs_to_jiffies(STEER_UPFATE_TIME));
 }
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
-void aicwf_steering_timeout(ulong data)
-#else
 void aicwf_steering_timeout(struct timer_list *t)
-#endif
 {
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
-	struct rwnx_vif *rwnx_vif = (struct rwnx_vif *)data;
-#else
 	struct rwnx_vif *rwnx_vif = container_of(t, struct rwnx_vif, steer_timer);
-#endif
 
 	if (rwnx_vif->up == false) {
 		AICWFDBG(LOGERROR, "%s vif is down\n", __func__);
@@ -1251,18 +1153,12 @@ void netdev_br_init(struct net_device *netdev)
 {
 	struct rwnx_vif *rwnx_vif = netdev_priv(netdev);
 
-#if (LINUX_VERSION_CODE > KERNEL_VERSION(2, 6, 35))
 	rcu_read_lock();
-#endif
 
 	/* if(check_fwstate(pmlmepriv, WIFI_STATION_STATE|WIFI_ADHOC_STATE) == _TRUE) */
 	{
 		/* struct net_bridge	*br = netdev->br_port->br; */ /* ->dev->dev_addr; */
-		#if (LINUX_VERSION_CODE <= KERNEL_VERSION(2, 6, 35))
-		if (netdev->br_port)
-		#else
 		if (rcu_dereference(rwnx_vif->ndev->rx_handler_data))
-		#endif
 		{
 			struct net_device *br_netdev;
 
@@ -1281,9 +1177,7 @@ void netdev_br_init(struct net_device *netdev)
 		rwnx_vif->ethBrExtInfo.addPPPoETag = 1;
 	}
 
-#if (LINUX_VERSION_CODE > KERNEL_VERSION(2, 6, 35))
 	rcu_read_unlock();
-#endif
 }
 #endif /* CONFIG_BR_SUPPORT */
 
@@ -1519,34 +1413,19 @@ static int rwnx_close(struct net_device *dev)
 	rwnx_hw->p2p_working = false;
     }
 #endif
-#if 0
-    netdev_info(dev, "CLOSE");
-#endif
 	AICWFDBG(LOGINFO, "%s %s Enter\n", __func__, dev->name);
 
-#if 0
-#ifdef CONFIG_USE_P2P0
-    if(rwnx_hw->p2p_dev_vif){
-        atomic_set(&rwnx_hw->p2p_alive_timer_count, P2P_ALIVE_TIME_MS);
-        rwnx_hw->is_p2p_alive = 0;
-    }
-#endif
-#endif
 
     rwnx_radar_cancel_cac(&rwnx_hw->radar);
 
     /* Abort scan request on the vif */
     if (rwnx_hw->scan_request &&
         rwnx_hw->scan_request->wdev == &rwnx_vif->wdev) {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 8, 0)
         struct cfg80211_scan_info info = {
             .aborted = true,
         };
 
         cfg80211_scan_done(rwnx_hw->scan_request, &info);
-#else
-        cfg80211_scan_done(rwnx_hw->scan_request, true);
-#endif
         rwnx_hw->scan_request = NULL;
 		ret = rwnx_send_scanu_cancel_req(rwnx_hw, NULL);
 		mdelay(35);//make sure firmware take affect
@@ -1641,9 +1520,6 @@ static int rwnx_close(struct net_device *dev)
     rwnx_hw->vif_started--;
     if (rwnx_hw->vif_started == 0) {
         /* This also lets both ipc sides remain in sync before resetting */
-        #if 0
-        rwnx_ipc_tx_drain(rwnx_hw);
-        #else
         #if defined(AICWF_USB_SUPPORT)
         if (usbdev->bus_if->state != BUS_DOWN_ST && usbdev->state != USB_DOWN_ST)
         #else
@@ -1667,7 +1543,6 @@ static int rwnx_close(struct net_device *dev)
             }
             #endif
         }
-        #endif
     }
 
 	clear_bit(RWNX_DEV_STARTED, &rwnx_vif->drv_flags);
@@ -1678,11 +1553,7 @@ static int rwnx_close(struct net_device *dev)
 
 #define IOCTL_HOSTAPD   (SIOCIWFIRSTPRIV+28)
 #define IOCTL_WPAS      (SIOCIWFIRSTPRIV+30)
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
 static int rwnx_do_ioctl(struct net_device *net, struct ifreq *req, void __user *data, int cmd)
-#else
-static int rwnx_do_ioctl(struct net_device *net, struct ifreq *req, int cmd)
-#endif
 {
     int ret = 0;
     ///TODO: add ioctl command handler later
@@ -1762,11 +1633,7 @@ static int rwnx_set_mac_address(struct net_device *dev, void *addr)
 static const struct net_device_ops rwnx_netdev_ops = {
     .ndo_open               = rwnx_open,
     .ndo_stop               = rwnx_close,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
     .ndo_siocdevprivate     = rwnx_do_ioctl,
-#else
-    .ndo_do_ioctl           = rwnx_do_ioctl,
-#endif
     .ndo_start_xmit         = rwnx_start_xmit,
     .ndo_get_stats          = rwnx_get_stats,
 #ifndef CONFIG_ONE_TXQ
@@ -1782,11 +1649,7 @@ static const struct net_device_ops rwnx_netdev_ops = {
 static const struct net_device_ops rwnx_netdev_monitor_ops = {
     .ndo_open               = rwnx_open,
     .ndo_stop               = rwnx_close,
-    #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0)
     .ndo_siocdevprivate     = rwnx_do_ioctl,
-    #else
-    .ndo_do_ioctl           = rwnx_do_ioctl,
-    #endif
     #ifdef CONFIG_RWNX_MON_XMIT
     .ndo_start_xmit         = rwnx_start_monitor_if_xmit,
     .ndo_select_queue       = rwnx_select_queue,
@@ -1800,11 +1663,7 @@ static void rwnx_netdev_setup(struct net_device *dev)
     ether_setup(dev);
     dev->priv_flags &= ~IFF_TX_SKB_SHARING;
     dev->netdev_ops = &rwnx_netdev_ops;
-#if LINUX_VERSION_CODE <  KERNEL_VERSION(4, 12, 0)
-    dev->destructor = free_netdev;
-#else
     dev->needs_free_netdev = true;
-#endif
     dev->watchdog_timeo = RWNX_TX_LIFETIME_MS;
 
     dev->needed_headroom = sizeof(struct rwnx_txhdr) + RWNX_SWTXHDR_ALIGN_SZ - 14;
@@ -1969,18 +1828,12 @@ static struct rwnx_vif *rwnx_interface_add(struct rwnx_hw *rwnx_hw,
 		memcpy((void *)ndev->dev_addr, (const void *)params->macaddr, ETH_ALEN);
 		memcpy((void *)vif->wdev.address, (const void *)params->macaddr, ETH_ALEN);
 	} else {
-#if LINUX_VERSION_CODE > KERNEL_VERSION(5, 17, 0)
 		unsigned char mac_addr[6];
 		memcpy(mac_addr, rwnx_hw->wiphy->perm_addr, ETH_ALEN);
 		mac_addr[5] ^= vif_idx;
 		//memcpy(ndev->dev_addr, mac_addr, ETH_ALEN);
 		eth_hw_addr_set(ndev, mac_addr);
 		memcpy(vif->wdev.address, mac_addr, ETH_ALEN);
-#else
-		memcpy(ndev->dev_addr, rwnx_hw->wiphy->perm_addr, ETH_ALEN);
-		ndev->dev_addr[5] ^= vif_idx;
-		memcpy(vif->wdev.address, ndev->dev_addr, ETH_ALEN);
-#endif
 	}
 
 
@@ -2002,11 +1855,7 @@ static struct rwnx_vif *rwnx_interface_add(struct rwnx_hw *rwnx_hw,
 #endif
 #endif
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
         if (cfg80211_register_netdevice(ndev))
-#else
-        if (register_netdevice(ndev))
-#endif
             goto err;
 
 
@@ -2023,31 +1872,20 @@ err:
 }
 
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
-void aicwf_p2p_alive_timeout(ulong data)
-#else
 void aicwf_p2p_alive_timeout(struct timer_list *t)
-#endif
 {
     struct rwnx_hw *rwnx_hw;
     struct rwnx_vif *rwnx_vif;
     struct rwnx_vif *rwnx_vif1, *tmp;
     u8_l p2p = 0;
-    #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
-    rwnx_vif = (struct rwnx_vif *)data;
-    rwnx_hw = rwnx_vif->rwnx_hw;
-    #else
     rwnx_hw = from_timer(rwnx_hw, t, p2p_alive_timer);
     rwnx_vif = rwnx_hw->p2p_dev_vif;
-    #endif
 
 	//printk("%s enter %d \r\n", __func__, atomic_read(&rwnx_hw->p2p_alive_timer_count));
 
-#if 1 //AIDEN workaround
 	if(atomic_read(&rwnx_hw->p2p_alive_timer_count) > 2){
 		rwnx_hw->p2p_working = false;
 	}
-#endif
 
     list_for_each_entry_safe(rwnx_vif1, tmp, &rwnx_hw->vifs, list) {
         if ((rwnx_hw->avail_idx_map & BIT(rwnx_vif1->drv_vif_index)) == 0) {
@@ -2219,20 +2057,11 @@ void aicwf_pwrloss_worker(struct work_struct *work)
 	mod_timer(&rwnx_hw->pwrloss_timer, jiffies + msecs_to_jiffies(RSSI_GET_INTERVAL));
 }
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
-static void aicwf_pwrloss_timer(ulong data)
-#else
 static void aicwf_pwrloss_timer(struct timer_list *t)
-#endif
 {
 	struct rwnx_hw *rwnx_hw;
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
-	rwnx_vif = (struct rwnx_vif *)data;
-	rwnx_hw = rwnx_vif->rwnx_hw;
-#else
 	rwnx_hw = from_timer(rwnx_hw, t, pwrloss_timer);
-#endif
 	if (!work_pending(&rwnx_hw->pwrloss_work))
 		schedule_work(&rwnx_hw->pwrloss_work);
 	return;
@@ -2304,13 +2133,7 @@ static struct wireless_dev *rwnx_virtual_interface_add(struct rwnx_hw *rwnx_hw,
     spin_unlock_bh(&rwnx_hw->cb_lock);
 
     if (rwnx_hw->is_p2p_alive == 0) {
-        #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
-        init_timer(&rwnx_hw->p2p_alive_timer);
-        rwnx_hw->p2p_alive_timer.data = (unsigned long)vif;
-        rwnx_hw->p2p_alive_timer.function = aicwf_p2p_alive_timeout;
-        #else
         timer_setup(&rwnx_hw->p2p_alive_timer, aicwf_p2p_alive_timeout, 0);
-        #endif
         rwnx_hw->is_p2p_alive = 0;
         rwnx_hw->is_p2p_connected = 0;
         rwnx_hw->p2p_dev_vif = vif;
@@ -2395,9 +2218,6 @@ static struct wireless_dev *rwnx_cfg80211_add_iface(struct wiphy *wiphy,
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
     struct wireless_dev *wdev;
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 1, 0))
-    unsigned char name_assign_type = NET_NAME_UNKNOWN;
-#endif
 
     if (type != NL80211_IFTYPE_P2P_DEVICE) {
         struct rwnx_vif *vif= rwnx_interface_add(rwnx_hw, name, name_assign_type, type, params);
@@ -2418,26 +2238,14 @@ static struct wireless_dev *rwnx_cfg80211_add_iface(struct wiphy *wiphy,
  */
 static int rwnx_cfg80211_del_iface(struct wiphy *wiphy, struct wireless_dev *wdev)
 {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0))
     struct net_device *dev = wdev->netdev;
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
     struct rwnx_vif *rwnx_vif = container_of(wdev, struct rwnx_vif, wdev);
-#else
-    struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
-    struct rwnx_vif *rwnx_vif = netdev_priv(dev);
-#endif
    // printk("del_iface: %p\n",wdev);
 
 	AICWFDBG(LOGINFO, "del_iface: %p, %x\n",wdev, wdev->address[5]);
 
     if (!dev || !rwnx_vif->ndev) {
-#if 0
-	if (rwnx_vif == rwnx_hw->p2p_dev_vif) {
-		if (timer_pending(&rwnx_hw->p2p_alive_timer)) {
-			del_timer_sync(&rwnx_hw->p2p_alive_timer);
-		}
-	}
-#endif
         cfg80211_unregister_wdev(wdev);
         spin_lock_bh(&rwnx_hw->cb_lock);
         list_del(&rwnx_vif->list);
@@ -2447,18 +2255,11 @@ static int rwnx_cfg80211_del_iface(struct wiphy *wiphy, struct wireless_dev *wde
         kfree(rwnx_vif);
         return 0;
     }
-#if 0
-    netdev_info(dev, "Remove Interface");
-#endif
 
 	AICWFDBG(LOGINFO, "%s Remove Interface \r\n", dev->name);
     if (dev->reg_state == NETREG_REGISTERED) {
         /* Will call rwnx_close if interface is UP */
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
         cfg80211_unregister_netdevice(dev);
-#else
-        unregister_netdevice(dev);
-#endif
 
     }
 
@@ -2552,26 +2353,10 @@ static int rwnx_cfg80211_change_iface(struct wiphy *wiphy,
 	    /* Abort scan request on the vif */
 	    if (vif->rwnx_hw->scan_request &&
 	        vif->rwnx_hw->scan_request->wdev == &vif->wdev) {
-#if 0
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 8, 0)
-	        struct cfg80211_scan_info info = {
-	            .aborted = true,
-	        };
-	        cfg80211_scan_done(vif->rwnx_hw->scan_request, &info);
-#else
-	        cfg80211_scan_done(vif->rwnx_hw->scan_request, true);
-#endif
-	        if ((ret = rwnx_send_scanu_cancel_req(vif->rwnx_hw, NULL))) {
-				AICWFDBG(LOGERROR, "scanu_cancel fail\n");
-	            return ret;
-	        }
-	        vif->rwnx_hw->scan_request = NULL;
-#else
             if ((ret = rwnx_send_scanu_cancel_req(vif->rwnx_hw, NULL))) {
                 AICWFDBG(LOGERROR, "scanu_cancel fail\n");
                 return ret;
             }
-#endif
 	    }
 
 	    if ((ret = rwnx_send_remove_if(vif->rwnx_hw, vif->vif_index, false))) {
@@ -2625,48 +2410,17 @@ static int rwnx_cfgp2p_start_p2p_device(struct wiphy *wiphy, struct wireless_dev
 
 static void rwnx_cfgp2p_stop_p2p_device(struct wiphy *wiphy, struct wireless_dev *wdev)
 {
-#if 0
-    int ret = 0;
-    struct bcm_cfg80211 *cfg = wiphy_priv(wiphy);
-
-    if (!cfg)
-        return;
-
-    CFGP2P_DBG(("Enter\n"));
-
-    ret = wl_cfg80211_scan_stop(cfg, wdev);
-    if (unlikely(ret < 0)) {
-        CFGP2P_ERR(("P2P scan stop failed, ret=%d\n", ret));
-    }
-
-    if (!cfg->p2p)
-        return;
-
-    /* Cancel any on-going listen */
-    wl_cfgp2p_cancel_listen(cfg, bcmcfg_to_prmry_ndev(cfg), wdev, TRUE);
-
-    ret = wl_cfgp2p_disable_discovery(cfg);
-    if (unlikely(ret < 0)) {
-        CFGP2P_ERR(("P2P disable discovery failed, ret=%d\n", ret));
-    }
-
-    p2p_on(cfg) = false;
-#endif
 	int ret = 0;
 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
 	struct rwnx_vif *rwnx_vif = container_of(wdev, struct rwnx_vif, wdev);
 	/* Abort scan request on the vif */
 	if (rwnx_hw->scan_request &&
 		rwnx_hw->scan_request->wdev == &rwnx_vif->wdev) {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 8, 0)
 		struct cfg80211_scan_info info = {
 			.aborted = true,
 		};
 
 		cfg80211_scan_done(rwnx_hw->scan_request, &info);
-#else
-		cfg80211_scan_done(rwnx_hw->scan_request, true);
-#endif
 		rwnx_hw->scan_request = NULL;
 		ret = rwnx_send_scanu_cancel_req(rwnx_hw, NULL);
 		if (ret){
@@ -2717,18 +2471,11 @@ int rwnx_send_check_p2p(struct cfg80211_scan_request *param){
  *	the scan/scan_done bracket too.
  */
 static int rwnx_cfg80211_scan(struct wiphy *wiphy,
-	#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 6, 0)
-	struct net_device *dev,
-	#endif
                               struct cfg80211_scan_request *request)
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0)
     struct rwnx_vif *rwnx_vif = container_of(request->wdev, struct rwnx_vif,
                                             wdev);
-#else
-    struct rwnx_vif* rwnx_vif = netdev_priv(request->dev);
-#endif
     int error;
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
@@ -2753,12 +2500,6 @@ static int rwnx_cfg80211_scan(struct wiphy *wiphy,
 
 	if (rwnx_hw->scanning) {
 		AICWFDBG(LOGERROR, "%s is scanning, abort\n", __func__);
-    #if 0//AIDEN test
-		error =  rwnx_send_scanu_cancel_req(rwnx_hw, NULL);
-		if (error)
-			return error;
-		msleep(150);
-    #endif
         return -EBUSY;
 	}
 
@@ -3010,7 +2751,6 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-#if 1
 
 	if((int)atomic_read(&rwnx_vif->drv_conn_state) == (int)RWNX_DRV_STATUS_CONNECTED) {
 		AICWFDBG(LOGDEBUG, "%s this connection is roam \r\n", __func__);
@@ -3024,7 +2764,6 @@ static int rwnx_cfg80211_connect(struct wiphy *wiphy, struct net_device *dev,
 		AICWFDBG(LOGERROR, "%s driver is disconnecting or connecting ,return it \r\n", __func__);
 		return 0;
 	}
-#endif
 
     if(rwnx_vif->sta.is_roam){
         rwnx_set_conn_state(&rwnx_vif->drv_conn_state, (int)RWNX_DRV_STATUS_ROAMING);
@@ -3161,15 +2900,6 @@ static int rwnx_cfg80211_disconnect(struct wiphy *wiphy, struct net_device *dev,
 		key_flag = true;
 		return(rwnx_send_sm_disconnect_req(rwnx_hw, rwnx_vif, reason_code));
 	}
-#if 0
-    else{
-		cfg80211_connect_result(dev,  NULL, NULL, 0, NULL, 0,
-			reason_code?reason_code:WLAN_STATUS_UNSPECIFIED_FAILURE, GFP_ATOMIC);
-		rwnx_set_conn_state(&rwnx_vif->drv_conn_state, RWNX_DRV_STATUS_DISCONNECTED);
-		rwnx_external_auth_disable(rwnx_vif);
-		return 0;
-	}
-#endif
     return 0;
 }
 
@@ -3177,11 +2907,7 @@ static int rwnx_cfg80211_disconnect(struct wiphy *wiphy, struct net_device *dev,
 
 static int rwnx_cfg80211_sched_scan_stop(struct wiphy *wiphy,
 					   struct net_device *ndev
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
 					   ,u64 reqid)
-#else
-                        )
-#endif
 {
 
 	struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
@@ -3227,10 +2953,8 @@ static int rwnx_cfg80211_sched_scan_start(struct wiphy *wiphy,
     scan_request->flags = request->flags;
     scan_request->wiphy = wiphy;
     scan_request->scan_start = request->scan_start;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3,19,0)
     memcpy(scan_request->mac_addr, request->mac_addr, ETH_ALEN);
     memcpy(scan_request->mac_addr_mask, request->mac_addr_mask, ETH_ALEN);
-#endif
     rwnx_hw->sched_scan_req = request;
     scan_request->wdev = &rwnx_vif->wdev;
     AICWFDBG(LOGDEBUG, "%s scan_request->n_channels:%d \r\n", __func__, scan_request->n_channels);
@@ -3306,11 +3030,7 @@ static int rwnx_cfg80211_add_station(struct wiphy *wiphy,
 #else
 	struct net_device *dev,
 #endif
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(3, 16, 0))
-		u8 *mac,
-#else
 		const u8 *mac,
-#endif
 	struct station_parameters *params)
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
@@ -3407,9 +3127,6 @@ static int rwnx_cfg80211_add_station(struct wiphy *wiphy,
                 memset(&sinfo, 0, sizeof(struct station_info));
                 sinfo.assoc_req_ies = NULL;
                 sinfo.assoc_req_ies_len = 0;
-                #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 0, 0)
-                sinfo.filled |= STATION_INFO_ASSOC_REQ_IES;
-                #endif
 #if LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION5
 			cfg80211_new_sta(&rwnx_vif->wdev, sta->mac_addr, &sinfo, GFP_KERNEL);
 #else
@@ -3470,13 +3187,7 @@ static int rwnx_cfg80211_del_station_compat(struct wiphy *wiphy,
 #else
                                             struct net_device *dev,
 #endif
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(3, 16, 0))
-		u8 *mac
-#elif (LINUX_VERSION_CODE < KERNEL_VERSION(3, 19, 0))
-		const u8 *mac
-#else
 		struct station_del_parameters *params
-#endif
 )
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
@@ -3488,19 +3199,15 @@ static int rwnx_cfg80211_del_station_compat(struct wiphy *wiphy,
 #endif
     struct rwnx_sta *cur, *tmp;
     int error = 0, found = 0;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 19, 0)
     const u8 *mac = NULL;
-#endif
 #ifdef AICWF_RX_REORDER
     struct reord_ctrl_info *reord_info, *reord_tmp;
     u8 *macaddr;
     struct aicwf_rx_priv *rx_priv;
 #endif
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 19, 0)
     if (params)
         mac = params->mac;
-#endif
     AICWFDBG(LOGDEBUG ,"%s: %pM\n", __func__, mac);
 
 	do {
@@ -3780,11 +3487,7 @@ static int rwnx_cfg80211_change_station(struct wiphy *wiphy,
 #else
                                         struct net_device *dev,
 #endif
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(3, 16, 0))
-	u8 *mac,
-#else
 	const u8 *mac,
-#endif
 	struct station_parameters *params)
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
@@ -4001,13 +3704,8 @@ static int rwnx_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *dev,
             sta->ps.active = false;
             rwnx_mu_group_sta_init(sta, NULL);
             spin_lock_bh(&rwnx_hw->cb_lock);
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 9, 0)
-	    rwnx_chanctx_link(rwnx_vif, apm_start_cfm.ch_idx,
-                              NULL);
-#else
             rwnx_chanctx_link(rwnx_vif, apm_start_cfm.ch_idx,
                               &settings->chandef);
-#endif
             if (rwnx_hw->cur_chanctx != apm_start_cfm.ch_idx) {
                 txq_status = RWNX_TXQ_STOP_CHAN;
             }
@@ -4048,13 +3746,7 @@ static int rwnx_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *dev,
 
 #ifdef CONFIG_BAND_STEERING
 	if (!error) {
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
-		init_timer(&rwnx_vif->steer_timer);
-		rwnx_vif->steer_timer.data = (ulong)rwnx_vif;
-		rwnx_vif->steer_timer.function = aicwf_steering_timeout;
-#else
 		timer_setup(&rwnx_vif->steer_timer, aicwf_steering_timeout, 0);
-#endif
 		aicwf_nl_hook(rwnx_vif, rwnx_vif->ap.band, rwnx_vif->rwnx_hw->iface_idx);
 
 		INIT_WORK(&rwnx_vif->steer_work, aicwf_steering_work);
@@ -4083,13 +3775,8 @@ static int rwnx_cfg80211_start_ap(struct wiphy *wiphy, struct net_device *dev,
  * @change_beacon: Change the beacon parameters for an access point mode
  *	interface. This should reject the call when AP mode wasn't started.
  */
-#if LINUX_VERSION_CODE > KERNEL_VERSION(6, 7, 0)
 static int rwnx_cfg80211_change_beacon(struct wiphy *wiphy, struct net_device *dev,
                                        struct cfg80211_ap_update *info)
-#else
-static int rwnx_cfg80211_change_beacon(struct wiphy *wiphy, struct net_device *dev,
-                                       struct cfg80211_beacon_data *info)
-#endif
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
     struct rwnx_vif *vif = netdev_priv(dev);
@@ -4103,32 +3790,18 @@ static int rwnx_cfg80211_change_beacon(struct wiphy *wiphy, struct net_device *d
 	elem.dma_addr = 0;
 
     // Build the beacon
-#if LINUX_VERSION_CODE > KERNEL_VERSION(6, 7, 0)
     buf = rwnx_build_bcn(bcn, &info->beacon);
-#else
-    buf = rwnx_build_bcn(bcn, info);
-#endif
     if (!buf)
         return -ENOMEM;
 
     rwnx_send_bcn(rwnx_hw, buf, vif->vif_index, bcn->len);
 
-#if 0
-    // Sync buffer for FW
-    if ((error = rwnx_ipc_elem_var_allocs(rwnx_hw, &elem, bcn->len, DMA_TO_DEVICE,
-                                          buf, NULL, NULL)))
-        return error;
-#endif
     // Forward the information to the LMAC
     error = rwnx_send_bcn_change(rwnx_hw, vif->vif_index, elem.dma_addr,
                                  bcn->len, bcn->head_len, bcn->tim_len, NULL);
 
-#if 0
-    rwnx_ipc_elem_var_deallocs(rwnx_hw, &elem);
-#else
 
 
-#endif
     return error;
 }
 
@@ -4200,25 +3873,9 @@ static int rwnx_cfg80211_stop_ap(struct wiphy *wiphy, struct net_device *dev)
  * Also called internaly with chandef set to NULL simply to retrieve the channel
  * configured at firmware level.
  */
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0)
-static inline bool
-cfg80211_chandef_identical(const struct cfg80211_chan_def *chandef1,
-			   const struct cfg80211_chan_def *chandef2)
-{
-	return (chandef1->chan == chandef2->chan &&
-		chandef1->width == chandef2->width &&
-		chandef1->center_freq1 == chandef2->center_freq1 &&
-		chandef1->center_freq2 == chandef2->center_freq2);
-}
-#endif
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
 static int rwnx_cfg80211_set_monitor_channel(struct wiphy *wiphy, struct net_device *dev,
                                              struct cfg80211_chan_def *chandef)
-#else
-static int rwnx_cfg80211_set_monitor_channel(struct wiphy *wiphy,
-                                             struct cfg80211_chan_def *chandef)
-#endif
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
     struct rwnx_vif *rwnx_vif;
@@ -4272,20 +3929,12 @@ static int rwnx_cfg80211_set_monitor_channel(struct wiphy *wiphy,
 }
 
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
 int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
                                              struct net_device *dev,
                                              struct cfg80211_chan_def *chandef)
 {
     return rwnx_cfg80211_set_monitor_channel(wiphy, dev, chandef);
 }
-#else
-int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
-                                             struct cfg80211_chan_def *chandef)
-{
-    return rwnx_cfg80211_set_monitor_channel(wiphy, chandef);
-}
-#endif
 
 
 /**
@@ -4338,11 +3987,7 @@ int rwnx_cfg80211_probe_peer(struct wiphy *wiphy, struct net_device *dev,
  *	concurrently with itself.
  */
 void rwnx_cfg80211_mgmt_frame_register(struct wiphy *wiphy,
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(3,6,0))
-                   struct net_device *dev,
-#else
                    struct wireless_dev *wdev,
-#endif
                    u16 frame_type, bool reg)
 {
 }
@@ -4354,11 +3999,7 @@ void rwnx_cfg80211_mgmt_frame_register(struct wiphy *wiphy,
  *	struct wiphy. If returning an error, no value should be changed.
  */
 static int rwnx_cfg80211_set_wiphy_params(struct wiphy *wiphy,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
 					   int radio_idx, u32 changed)
-#else
-					   u32 changed)
-#endif
 {
     return 0;
 }
@@ -4372,20 +4013,10 @@ static int rwnx_cfg80211_set_wiphy_params(struct wiphy *wiphy,
  *	(as advertised by the nl80211 feature flag.)
  */
 static int rwnx_cfg80211_set_tx_power(struct wiphy *wiphy,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
 				       struct wireless_dev *wdev,
 				       int radio_idx,
 				       enum nl80211_tx_power_setting type, int mbm)
-#elif LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0)
-				       struct wireless_dev *wdev,
-				       enum nl80211_tx_power_setting type, int mbm)
-#else
-				       enum nl80211_tx_power_setting type, int mbm)
-#endif
 {
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0)
-	struct wireless_dev *wdev = NULL;
-#endif
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
     struct rwnx_vif *vif;
     s8 pwr;
@@ -4421,30 +4052,7 @@ static int rwnx_cfg80211_set_power_mgmt(struct wiphy *wiphy,
                                         struct net_device *dev,
                                         bool enabled, int timeout)
 {
-#if 0
-
-    struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
-    u8 ps_mode;
-
-    RWNX_DBG(RWNX_FN_ENTRY_STR);
-    if (timeout >= 0)
-        netdev_info(dev, "Ignore timeout value %d", timeout);
-
-    if (!(rwnx_hw->version_cfm.features & BIT(MM_FEAT_PS_BIT)))
-        enabled = false;
-
-    if (enabled) {
-        /* Switch to Dynamic Power Save */
-        ps_mode = MM_PS_MODE_ON_DYN;
-    } else {
-        /* Exit Power Save */
-        ps_mode = MM_PS_MODE_OFF;
-    }
-
-    return rwnx_send_me_set_ps_mode(rwnx_hw, ps_mode);
-#else
     return 0;
-#endif
 }
 
 
@@ -4458,11 +4066,7 @@ static int rwnx_cfg80211_set_txq_params(struct wiphy *wiphy, struct net_device *
 
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 5, 0)
-    hw_queue = rwnx_ac2hwq[0][params->queue];
-#else
     hw_queue = rwnx_ac2hwq[0][params->ac];
-#endif
 
     aifs  = params->aifs;
     cwmin = fls(params->cwmin);
@@ -4489,24 +4093,12 @@ static int rwnx_cfg80211_set_txq_params(struct wiphy *wiphy, struct net_device *
 
 static int
 rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy,
-                            #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0)
                                 struct wireless_dev *wdev,
-                            #else
-                                struct net_device *dev,
-                            #endif
                                 struct ieee80211_channel *chan,
-                            #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0)
-                                enum nl80211_channel_type channel_type,
-                            #endif
                                 unsigned int duration, u64 *cookie, bool mgmt_roc_flag)
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0)
     struct rwnx_vif *rwnx_vif = container_of(wdev, struct rwnx_vif, wdev);
-#else
-    struct rwnx_vif *rwnx_vif = netdev_priv(dev);
-    struct wireless_dev *wdev = &rwnx_vif->wdev;
-#endif
     struct rwnx_roc_elem *roc_elem;
     struct mm_add_if_cfm add_if_cfm;
     struct mm_remain_on_channel_cfm roc_cfm;
@@ -4519,26 +4111,17 @@ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy,
     trace_roc(rwnx_vif->vif_index, chan->center_freq, duration);
 #endif
 
-#if 1// Fix up layer to send 50ms duration.
 	if(duration < 100){
 		AICWFDBG(LOGINFO, "%s duration time change to 200ms \r\n", __func__);
 		duration = 200;
 	}
-#endif
 
     /* Check that no other RoC procedure has been launched */
     if (rwnx_hw->roc_elem) {
         msleep(2);
         if (rwnx_hw->roc_elem) {
 			AICWFDBG(LOGERROR, "remain_on_channel fail\n");
-#if 0//AIDEN test
-			roc_elem = rwnx_hw->roc_elem;
-			kfree(roc_elem);
-			rwnx_hw->roc_elem = NULL;
-			//msleep(500);
-#else
             return -EBUSY;
-#endif
         }
     }
 	//msleep(500);
@@ -4636,15 +4219,8 @@ rwnx_cfg80211_remain_on_channel_(struct wiphy *wiphy,
 
 static int
 rwnx_cfg80211_remain_on_channel(struct wiphy *wiphy,
-                            #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0)
                                 struct wireless_dev *wdev,
-                            #else
-                                struct net_device *dev,
-                            #endif
                                 struct ieee80211_channel *chan,
-                            #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0)
-                                enum nl80211_channel_type channel_type,
-                            #endif
                             #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 2, 0))
                                 unsigned int duration,
                                 #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
@@ -4665,15 +4241,8 @@ rwnx_cfg80211_remain_on_channel(struct wiphy *wiphy,
     u64 *cookie_val = cookie;
 #endif
 	return rwnx_cfg80211_remain_on_channel_(wiphy,
-                            #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0)
                                 wdev,
-                            #else
-                                dev,
-                            #endif
                                 chan,
-                            #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0)
-                                channel_type,
-                            #endif
                                 duration,
                             #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
                                 &cookie_val, false);
@@ -4688,20 +4257,12 @@ rwnx_cfg80211_remain_on_channel(struct wiphy *wiphy,
  *	the duration value.
  */
 static int rwnx_cfg80211_cancel_remain_on_channel(struct wiphy *wiphy,
-                                            #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 6, 0)
-                                                  struct net_device *dev,
-                                            #else
                                                   struct wireless_dev *wdev,
-                                            #endif
                                                   u64 cookie)
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
 #ifdef CREATE_TRACE_POINTS
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 6, 0)
-    struct rwnx_vif *rwnx_vif = netdev_priv(dev);
-#else
     struct rwnx_vif *rwnx_vif = container_of(wdev, struct rwnx_vif, wdev);
-#endif
 #endif
     RWNX_DBG(RWNX_FN_ENTRY_STR);
 #ifdef CREATE_TRACE_POINTS
@@ -4790,7 +4351,6 @@ static int rwnx_cfg80211_dump_survey(struct wiphy *wiphy, struct net_device *net
  *	For monitor interfaces, it should return %NULL unless there's a single
  *	current monitoring channel.
  */
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0))
 static int rwnx_cfg80211_get_channel(struct wiphy *wiphy,
                                                     struct wireless_dev *wdev,
 #if LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION
@@ -4809,11 +4369,7 @@ static int rwnx_cfg80211_get_channel(struct wiphy *wiphy,
     if (rwnx_vif->vif_index == rwnx_hw->monitor_vif)
     {
         //retrieve channel from firmware
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
         rwnx_cfg80211_set_monitor_channel(wiphy, wdev->netdev, NULL);
-#else
-        rwnx_cfg80211_set_monitor_channel(wiphy, NULL);
-#endif
     }
 
     //Check if channel context is valid
@@ -4826,32 +4382,6 @@ static int rwnx_cfg80211_get_channel(struct wiphy *wiphy,
 
     return 0;
 }
-#else
-struct ieee80211_channel *rwnx_cfg80211_get_channel(struct wiphy *wiphy)
-{
-    struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
-    struct ieee80211_channel *chan = NULL;
-    struct rwnx_vif *vif;
-    bool_l found = false;
-    //may TBD
-
-    list_for_each_entry(vif, &rwnx_hw->vifs, list)
-    {
-        if(vif->wdev.iftype == NL80211_IFTYPE_AP)
-        {
-            found = true;
-            break;
-        }
-    }
-
-    if(found && rwnx_hw->set_chan.center_freq) {
-        chan = kzalloc(sizeof(struct ieee80211_channel), GFP_KERNEL);
-        memcpy((u8 *)chan, (u8 *)&rwnx_hw->set_chan, sizeof(struct ieee80211_channel));
-    }
-
-    return chan;
-}
-#endif
 
 
 /**
@@ -4869,36 +4399,23 @@ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
 static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
                                  struct ieee80211_channel *channel, bool offchan,
                                  unsigned int wait, const u8* buf, size_t len,
-                            #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 2, 0))
                                  bool no_cck,
-                            #endif
-                            #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 3, 0))
                                  bool dont_wait_for_ack,
-                            #endif
                                  u64 *cookie)
 #endif /* LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0) */
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(3, 6, 0))
-    struct rwnx_vif *rwnx_vif = netdev_priv(dev);
-    struct wireless_dev *wdev = &rwnx_vif->wdev;
-#else
     struct rwnx_vif *rwnx_vif = container_of(wdev, struct rwnx_vif, wdev);
-#endif
     struct rwnx_sta *rwnx_sta = NULL;
     #if (LINUX_VERSION_CODE < KERNEL_VERSION(7, 3, 0))
     u64 *cookie_ptr = cookie;
     #endif
-    #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
     struct ieee80211_channel *channel = params->chan;
     const u8 *buf = params->buf;
     //size_t len = params->len;
-    #endif /* LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0) */
     struct ieee80211_mgmt *mgmt = (void *)buf;
     bool ap = false;
-    #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
     bool offchan = false;
-    #endif
 
     /* Check if provided VIF is an AP or a STA one */
     switch (RWNX_VIF_TYPE(rwnx_vif)) {
@@ -4953,11 +4470,7 @@ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
     /* Check that a RoC is already pending */
     if (rwnx_hw->roc_elem) {
         /* Get VIF used for current ROC */
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(3, 6, 0))
-        struct rwnx_vif *rwnx_roc_vif = netdev_priv(rwnx_hw->roc_elem->wdev->netdev);
-#else
         struct rwnx_vif *rwnx_roc_vif = container_of(rwnx_hw->roc_elem->wdev, struct rwnx_vif, wdev);//netdev_priv(rwnx_hw->roc_elem->wdev->netdev);
-#endif
 
         /* Check if RoC channel is the same than the required one */
         if ((rwnx_hw->roc_elem->chan->center_freq != channel->center_freq)
@@ -4972,16 +4485,8 @@ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
 		AICWFDBG(LOGINFO, "mgmt rx remain on chan\n");
 
         /* Start a ROC procedure for 30ms */
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0))
         error = rwnx_cfg80211_remain_on_channel_(wiphy, wdev, channel,
                                                 30, &cookie, true);
-#elif (LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0)) && (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0))
-        error = rwnx_cfg80211_remain_on_channel_(wiphy, wdev, channel, NL80211_CHAN_NO_HT,
-                                                30, &cookie, true);
-#else
-        error = rwnx_cfg80211_remain_on_channel_(wiphy, dev, channel, NL80211_CHAN_NO_HT,
-                                                30, &cookie, true);
-#endif
 
         if (error) {
 			AICWFDBG(LOGERROR, "mgmt rx chan err\n");
@@ -4992,9 +4497,7 @@ static int rwnx_cfg80211_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
         //rwnx_hw->roc_elem->mgmt_roc = true;
     }
 
-    #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
     offchan = true;
-    #endif
 
 send_frame:
     #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
@@ -5013,12 +4516,8 @@ static
 int rwnx_cfg80211_start_radar_detection(struct wiphy *wiphy,
                                         struct net_device *dev,
                                         struct cfg80211_chan_def *chandef
-                                    #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 15, 0))
                                         , u32 cac_time_ms
-                                    #endif
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0))
                                         , int link_id
-#endif
                                         )
 {
     struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
@@ -5027,9 +4526,7 @@ int rwnx_cfg80211_start_radar_detection(struct wiphy *wiphy,
 
 	printk("%s\n", __func__);
 
-    #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 15, 0))
     rwnx_radar_start_cac(&rwnx_hw->radar, cac_time_ms, rwnx_vif);
-    #endif
     rwnx_send_apm_start_cac_req(rwnx_hw, rwnx_vif, chandef, &cfm);
 
     if (cfm.status == CO_OK) {
@@ -5074,7 +4571,6 @@ int rwnx_cfg80211_set_cqm_rssi_config(struct wiphy *wiphy,
     return rwnx_send_cfg_rssi_req(rwnx_hw, rwnx_vif->vif_index, rssi_thold, rssi_hyst);
 }
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 16, 0)
 /**
  *
  * @channel_switch: initiate channel-switch procedure (with CSA). Driver is
@@ -5128,17 +4624,10 @@ int rwnx_cfg80211_channel_switch(struct wiphy *wiphy,
         }
     }
 
-    #if 0
-    if ((error = rwnx_ipc_elem_var_allocs(rwnx_hw, &elem, bcn->len,
-                                          DMA_TO_DEVICE, buf, NULL, NULL))) {
-        goto end;
-    }
-    #else
     error = rwnx_send_bcn(rwnx_hw, buf, vif->vif_index, bcn->len);
     if (error) {
         goto end;
     }
-    #endif
 
     /* Build the beacon to use after CSA. It will only be sent to fw once
        CSA is over, but do it before sending the beacon as it must be ready
@@ -5192,237 +4681,7 @@ int rwnx_cfg80211_channel_switch(struct wiphy *wiphy,
   end:
     return error;
 }
-#endif
 
-#if 0
-/*
- * @tdls_mgmt: prepare TDLS action frame packets and forward them to FW
- */
-
-static int
-rwnx_cfg80211_tdls_mgmt(struct wiphy *wiphy,
-	struct net_device *dev,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 16, 0)
-	const u8 *peer,
-#else
-	u8 *peer,
-#endif
-	u8 action_code,
-	u8 dialog_token,
-	u16 status_code,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 15, 0)
-	u32 peer_capability,
-#endif
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 17, 0)
-	bool initiator,
-#endif
-	const u8 *buf,
-	size_t len)
-{
-    #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 15, 0)
-    u32 peer_capability = 0;
-    #endif
-    #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 17, 0)
-    bool initiator = false;
-    #endif
-    struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
-    struct rwnx_vif *rwnx_vif = netdev_priv(dev);
-    int ret = 0;
-
-    /* make sure we support TDLS */
-    if (!(wiphy->flags & WIPHY_FLAG_SUPPORTS_TDLS))
-        return -ENOTSUPP;
-
-    /* make sure we are in station mode (and connected) */
-    if ((RWNX_VIF_TYPE(rwnx_vif) != NL80211_IFTYPE_STATION) ||
-        (!rwnx_vif->up) || (!rwnx_vif->sta.ap))
-        return -ENOTSUPP;
-
-    /* only one TDLS link is supported */
-    if ((action_code == WLAN_TDLS_SETUP_REQUEST) &&
-        (rwnx_vif->sta.tdls_sta) &&
-        (rwnx_vif->tdls_status == TDLS_LINK_ACTIVE)) {
-        printk("%s: only one TDLS link is supported!\n", __func__);
-        return -ENOTSUPP;
-    }
-
-    if ((action_code == WLAN_TDLS_DISCOVERY_REQUEST) &&
-        (rwnx_hw->mod_params->ps_on)) {
-        printk("%s: discovery request is not supported when "
-                "power-save is enabled!\n", __func__);
-        return -ENOTSUPP;
-    }
-
-    switch (action_code) {
-    case WLAN_TDLS_SETUP_RESPONSE:
-        /* only one TDLS link is supported */
-        if ((status_code == 0) &&
-            (rwnx_vif->sta.tdls_sta) &&
-            (rwnx_vif->tdls_status == TDLS_LINK_ACTIVE)) {
-            printk("%s: only one TDLS link is supported!\n", __func__);
-            status_code = WLAN_STATUS_REQUEST_DECLINED;
-        }
-        /* fall-through */
-    case WLAN_TDLS_SETUP_REQUEST:
-    case WLAN_TDLS_TEARDOWN:
-    case WLAN_TDLS_DISCOVERY_REQUEST:
-    case WLAN_TDLS_SETUP_CONFIRM:
-    case WLAN_PUB_ACTION_TDLS_DISCOVER_RES:
-        ret = rwnx_tdls_send_mgmt_packet_data(rwnx_hw, rwnx_vif, peer, action_code,
-                dialog_token, status_code, peer_capability, initiator, buf, len, 0, NULL);
-        break;
-
-    default:
-        printk("%s: Unknown TDLS mgmt/action frame %pM\n",
-                __func__, peer);
-        ret = -EOPNOTSUPP;
-        break;
-    }
-
-    if (action_code == WLAN_TDLS_SETUP_REQUEST) {
-        rwnx_vif->tdls_status = TDLS_SETUP_REQ_TX;
-    } else if (action_code == WLAN_TDLS_SETUP_RESPONSE) {
-        rwnx_vif->tdls_status = TDLS_SETUP_RSP_TX;
-    } else if ((action_code == WLAN_TDLS_SETUP_CONFIRM) && (ret == CO_OK)) {
-        rwnx_vif->tdls_status = TDLS_LINK_ACTIVE;
-        /* Set TDLS active */
-        rwnx_vif->sta.tdls_sta->tdls.active = true;
-    }
-
-    return ret;
-}
-#endif
-#if 0
-/*
- * @tdls_oper: execute TDLS operation
- */
-static int
-rwnx_cfg80211_tdls_oper(struct wiphy *wiphy,
-	struct net_device *dev,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 16, 0)
-	const u8 *peer,
-#else
-	u8 *peer,
-#endif
-	enum nl80211_tdls_operation oper
-)
-{
-    struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
-    struct rwnx_vif *rwnx_vif = netdev_priv(dev);
-    int error;
-
-    if (oper != NL80211_TDLS_DISABLE_LINK)
-        return 0;
-
-    if (!rwnx_vif->sta.tdls_sta) {
-        printk("%s: TDLS station %pM does not exist\n", __func__, peer);
-        return -ENOLINK;
-    }
-
-    if (memcmp(rwnx_vif->sta.tdls_sta->mac_addr, peer, ETH_ALEN) == 0) {
-        /* Disable Channel Switch */
-        if (!rwnx_send_tdls_cancel_chan_switch_req(rwnx_hw, rwnx_vif,
-                                                   rwnx_vif->sta.tdls_sta,
-                                                   NULL))
-            rwnx_vif->sta.tdls_sta->tdls.chsw_en = false;
-
-        netdev_info(dev, "Del TDLS sta %d (%pM)",
-                rwnx_vif->sta.tdls_sta->sta_idx,
-                rwnx_vif->sta.tdls_sta->mac_addr);
-        /* Ensure that we won't process PS change ind */
-        spin_lock_bh(&rwnx_hw->cb_lock);
-        rwnx_vif->sta.tdls_sta->ps.active = false;
-        rwnx_vif->sta.tdls_sta->valid = false;
-        spin_unlock_bh(&rwnx_hw->cb_lock);
-        rwnx_txq_sta_deinit(rwnx_hw, rwnx_vif->sta.tdls_sta);
-        error = rwnx_send_me_sta_del(rwnx_hw, rwnx_vif->sta.tdls_sta->sta_idx, true);
-        if ((error != 0) && (error != -EPIPE))
-            return error;
-
-#ifdef CONFIG_RWNX_BFMER
-            // Disable Beamformer if supported
-            rwnx_bfmer_report_del(rwnx_hw, rwnx_vif->sta.tdls_sta);
-            rwnx_mu_group_sta_del(rwnx_hw, rwnx_vif->sta.tdls_sta);
-#endif /* CONFIG_RWNX_BFMER */
-
-        /* Set TDLS not active */
-        rwnx_vif->sta.tdls_sta->tdls.active = false;
-#ifdef CONFIG_DEBUG_FS
-        rwnx_dbgfs_unregister_rc_stat(rwnx_hw, rwnx_vif->sta.tdls_sta);
-#endif
-        // Remove TDLS station
-        rwnx_vif->tdls_status = TDLS_LINK_IDLE;
-        rwnx_vif->sta.tdls_sta = NULL;
-    }
-
-    return 0;
-}
-#endif
-#if 0
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 19, 0)
-/*
- * @tdls_channel_switch: enable TDLS channel switch
- */
-static int
-rwnx_cfg80211_tdls_channel_switch(struct wiphy *wiphy,
-                                      struct net_device *dev,
-                                      const u8 *addr, u8 oper_class,
-                                      struct cfg80211_chan_def *chandef)
-{
-    struct rwnx_vif *rwnx_vif = netdev_priv(dev);
-    struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
-    struct rwnx_sta *rwnx_sta = rwnx_vif->sta.tdls_sta;
-    struct tdls_chan_switch_cfm cfm;
-    int error;
-
-    if ((!rwnx_sta) || (memcmp(addr, rwnx_sta->mac_addr, ETH_ALEN))) {
-        printk("%s: TDLS station %pM doesn't exist\n", __func__, addr);
-        return -ENOLINK;
-    }
-
-    if (!rwnx_sta->tdls.chsw_allowed) {
-        printk("%s: TDLS station %pM does not support TDLS channel switch\n", __func__, addr);
-        return -ENOTSUPP;
-    }
-
-    error = rwnx_send_tdls_chan_switch_req(rwnx_hw, rwnx_vif, rwnx_sta,
-                                           rwnx_sta->tdls.initiator,
-                                           oper_class, chandef, &cfm);
-    if (error)
-        return error;
-
-    if (!cfm.status) {
-        rwnx_sta->tdls.chsw_en = true;
-        return 0;
-    } else {
-        printk("%s: TDLS channel switch already enabled and only one is supported\n", __func__);
-        return -EALREADY;
-    }
-}
-#endif
-#if 0
-/*
- * @tdls_cancel_channel_switch: disable TDLS channel switch
- */
-static void
-rwnx_cfg80211_tdls_cancel_channel_switch(struct wiphy *wiphy,
-                                              struct net_device *dev,
-                                              const u8 *addr)
-{
-    struct rwnx_vif *rwnx_vif = netdev_priv(dev);
-    struct rwnx_hw *rwnx_hw = wiphy_priv(wiphy);
-    struct rwnx_sta *rwnx_sta = rwnx_vif->sta.tdls_sta;
-    struct tdls_cancel_chan_switch_cfm cfm;
-
-    if (!rwnx_sta)
-        return;
-
-    if (!rwnx_send_tdls_cancel_chan_switch_req(rwnx_hw, rwnx_vif,
-                                               rwnx_sta, &cfm))
-        rwnx_sta->tdls.chsw_en = false;
-}
-#endif /* version >= 3.19 */
-#endif
 /**
  * @change_bss: Modify parameters for a given BSS (mainly for AP mode).
  */
@@ -5612,7 +4871,6 @@ int rwnx_fill_station_info(struct rwnx_sta *sta, struct rwnx_vif *vif,
         //printk("phyrate: %d,%d,%d,%d\n", sinfo->txrate.nss - 1, rate_info->giAndPreTypeTx, rate_info->bwTx, sinfo->txrate.mcs);
         phymode_local = PHYMODE_AC;
 		break;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
 	case FORMATMOD_HE_MU:
 	case FORMATMOD_HE_SU:
 	case FORMATMOD_HE_ER:
@@ -5623,17 +4881,6 @@ int rwnx_fill_station_info(struct rwnx_sta *sta, struct rwnx_vif *vif,
         phymode_local = PHYMODE_AX;
         //printk("phyrate: %d,%d,%d,%d\n", sinfo->txrate.nss - 1, rate_info->giAndPreTypeTx, rate_info->bwTx, sinfo->txrate.mcs);
 		break;
-#else
-	case FORMATMOD_HE_MU:
-	case FORMATMOD_HE_SU:
-	case FORMATMOD_HE_ER:
-		sinfo->txrate.flags = RATE_INFO_FLAGS_VHT_MCS;
-		sinfo->txrate.mcs = ((rate_info->mcsIndexTx & 0xF) > 9 ? 9 : (rate_info->mcsIndexTx & 0xF));
-        sinfo->txrate.nss = ((rate_info->mcsIndexTx >> 4) & 0x7) + 1;
-        tx_phyrate_local = he_mcs_map_to_rate[sinfo->txrate.nss - 1][rate_info->giAndPreTypeTx][rate_info->bwTx][sinfo->txrate.mcs];
-        phymode_local = PHYMODE_AX;
-		break;
-#endif
 	default:
 		return -EINVAL;
 	}
@@ -5644,7 +4891,6 @@ int rwnx_fill_station_info(struct rwnx_sta *sta, struct rwnx_vif *vif,
         *tx_phyrate = tx_phyrate_local;
         AICWFDBG(LOGINFO, "phyrate=%d\n", *tx_phyrate);
     }
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 0, 0)
 	switch (rate_info->bwTx) {
 	case PHY_CHNL_BW_20:
 		sinfo->txrate.bw = RATE_INFO_BW_20;
@@ -5659,14 +4905,9 @@ int rwnx_fill_station_info(struct rwnx_sta *sta, struct rwnx_vif *vif,
 		sinfo->txrate.bw = RATE_INFO_BW_160;
 		break;
 	default:
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
 		sinfo->txrate.bw = RATE_INFO_BW_HE_RU;
-#else
-		sinfo->txrate.bw = RATE_INFO_BW_20;
-#endif
 		break;
 	}
-#endif
 
 	//sinfo->txrate.nss = 1;
 	sinfo->filled |= (BIT(NL80211_STA_INFO_TX_BITRATE) | BIT(NL80211_STA_INFO_TX_FAILED));
@@ -5677,7 +4918,6 @@ int rwnx_fill_station_info(struct rwnx_sta *sta, struct rwnx_vif *vif,
 	sinfo->rx_packets = vif->net_stats.rx_packets;
 	sinfo->signal = (s8)cfm.rssi;
 
-	#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 0, 0)
 	switch (rx_vect1->ch_bw) {
 	case PHY_CHNL_BW_20:
 		sinfo->rxrate.bw = RATE_INFO_BW_20;
@@ -5692,14 +4932,9 @@ int rwnx_fill_station_info(struct rwnx_sta *sta, struct rwnx_vif *vif,
 		sinfo->rxrate.bw = RATE_INFO_BW_160;
 		break;
 	default:
-	#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
 		sinfo->rxrate.bw = RATE_INFO_BW_HE_RU;
-	#else
-		sinfo->rxrate.bw = RATE_INFO_BW_20;
-	#endif
 		break;
 	}
-	#endif
 
 	switch (rx_vect1->format_mod) {
 	case FORMATMOD_NON_HT:
@@ -5739,7 +4974,6 @@ int rwnx_fill_station_info(struct rwnx_sta *sta, struct rwnx_vif *vif,
         rx_phyrate_local = vht_mcs_map_to_rate[rx_vect1->vht.nss][rx_vect1->vht.short_gi][rx_vect1->ch_bw][sinfo->rxrate.mcs];
         //printk("rx:%d,%d,%d,%d\n", rx_vect1->vht.nss, rx_vect1->vht.short_gi, rx_vect1->ch_bw, sinfo->rxrate.mcs);
 		break;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
 	case FORMATMOD_HE_MU:
 		sinfo->rxrate.he_ru_alloc = rx_vect1->he.ru_size;
 	case FORMATMOD_HE_SU:
@@ -5753,16 +4987,6 @@ int rwnx_fill_station_info(struct rwnx_sta *sta, struct rwnx_vif *vif,
         sinfo->rxrate.nss = rx_vect1->he.nss + 1;
         rx_phyrate_local = he_mcs_map_to_rate[rx_vect1->he.nss][rx_vect1->he.gi_type][rx_vect1->ch_bw][sinfo->rxrate.mcs];
 		break;
-#else
-	//kernel not support he
-	case FORMATMOD_HE_MU:
-	case FORMATMOD_HE_SU:
-	case FORMATMOD_HE_ER:
-		sinfo->rxrate.flags = RATE_INFO_FLAGS_VHT_MCS;
-		sinfo->rxrate.mcs = (rx_vect1->he.mcs > 9 ? 9 : rx_vect1->he.mcs);
-        sinfo->rxrate.nss = rx_vect1->he.nss + 1;
-		break;
-#endif
 	default:
 		return -EINVAL;
 	}
@@ -5772,15 +4996,6 @@ int rwnx_fill_station_info(struct rwnx_sta *sta, struct rwnx_vif *vif,
         AICWFDBG(LOGINFO, "rx_phyrate=%d\n", *rx_phyrate);
     }
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 0, 0)
-	sinfo->filled |= (STATION_INFO_INACTIVE_TIME |
-					 STATION_INFO_RX_BYTES64 |
-					 STATION_INFO_TX_BYTES64 |
-					 STATION_INFO_RX_PACKETS |
-					 STATION_INFO_TX_PACKETS |
-					 STATION_INFO_SIGNAL |
-					 STATION_INFO_RX_BITRATE);
-#else
 	sinfo->filled |= (BIT(NL80211_STA_INFO_INACTIVE_TIME) |
 					 BIT(NL80211_STA_INFO_RX_BYTES64)    |
 					 BIT(NL80211_STA_INFO_TX_BYTES64)    |
@@ -5788,7 +5003,6 @@ int rwnx_fill_station_info(struct rwnx_sta *sta, struct rwnx_vif *vif,
 					 BIT(NL80211_STA_INFO_TX_PACKETS)    |
 					 BIT(NL80211_STA_INFO_SIGNAL)        |
 					 BIT(NL80211_STA_INFO_RX_BITRATE));
-#endif
 
 	return 0;
 }
@@ -5804,11 +5018,7 @@ static int rwnx_cfg80211_get_station(struct wiphy *wiphy,
 #else
 	struct net_device *dev,
 #endif
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(3, 16, 0))
-	u8 *mac,
-#else
 	const u8 *mac,
-#endif
 	struct station_info *sinfo)
 {
 #if (LINUX_VERSION_CODE >= HIGH_KERNEL_VERSION5)
@@ -5870,12 +5080,6 @@ static int rwnx_cfg80211_dump_station(struct wiphy *wiphy,
 
     AICWFDBG(LOGDEBUG, "%s enter \r\n", __func__);
 
-#if 0
-    if (RWNX_VIF_TYPE(rwnx_vif) != NL80211_IFTYPE_MESH_POINT){
-        AICWFDBG(LOGERROR, "%s NOTSUPP \r\n", __func__);
-        return -ENOTSUPP;
-    }
-#endif
 
     list_for_each_entry(sta_iter, &rwnx_vif->ap.sta_list, list) {
         if (i < idx) {
@@ -5893,39 +5097,6 @@ static int rwnx_cfg80211_dump_station(struct wiphy *wiphy,
     /* Copy peer MAC address */
     memcpy(mac, &sta->mac_addr, ETH_ALEN);
 
-#if 0
-    /* Forward the information to the UMAC */
-    if (rwnx_send_mesh_peer_info_req(rwnx_hw, rwnx_vif, sta->sta_idx,
-                                     &peer_info_cfm))
-        return -ENOMEM;
-
-    /* Copy peer MAC address */
-    memcpy(mac, &sta->mac_addr, ETH_ALEN);
-
-    /* Fill station information */
-    sinfo->llid = peer_info_cfm.local_link_id;
-    sinfo->plid = peer_info_cfm.peer_link_id;
-    sinfo->plink_state = peer_info_cfm.link_state;
-    sinfo->local_pm = peer_info_cfm.local_ps_mode;
-    sinfo->peer_pm = peer_info_cfm.peer_ps_mode;
-    sinfo->nonpeer_pm = peer_info_cfm.non_peer_ps_mode;
-
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 0, 0)
-    sinfo->filled = (STATION_INFO_LLID |
-                     STATION_INFO_PLID |
-                     STATION_INFO_PLINK_STATE |
-                     STATION_INFO_LOCAL_PM |
-                     STATION_INFO_PEER_PM |
-                     STATION_INFO_NONPEER_PM);
-#else
-    sinfo->filled = (BIT(NL80211_STA_INFO_LLID) |
-                     BIT(NL80211_STA_INFO_PLID) |
-                     BIT(NL80211_STA_INFO_PLINK_STATE) |
-                     BIT(NL80211_STA_INFO_LOCAL_PM) |
-                     BIT(NL80211_STA_INFO_PEER_PM) |
-                     BIT(NL80211_STA_INFO_NONPEER_PM));
-#endif
-#endif
 
     if (sta){
         rwnx_fill_station_info(sta, rwnx_vif, sinfo, NULL, NULL, NULL);
@@ -5938,13 +5109,8 @@ static int rwnx_cfg80211_dump_station(struct wiphy *wiphy,
  * @add_mpath: add a fixed mesh path
  */
 static int rwnx_cfg80211_add_mpath(struct wiphy *wiphy, struct net_device *dev,
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(3, 16, 0))
-	u8 *dst,
-	u8 *next_hop
-#else
 	const u8 *dst,
 	const u8 *next_hop
-#endif
 )
 {
     struct rwnx_vif *rwnx_vif = netdev_priv(dev);
@@ -5961,11 +5127,7 @@ static int rwnx_cfg80211_add_mpath(struct wiphy *wiphy, struct net_device *dev,
  * @del_mpath: delete a given mesh path
  */
 static int rwnx_cfg80211_del_mpath(struct wiphy *wiphy, struct net_device *dev,
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(3, 16, 0))
-	u8 *dst
-#else
 	const u8 *dst
-#endif
 )
 {
     struct rwnx_vif *rwnx_vif = netdev_priv(dev);
@@ -5982,13 +5144,8 @@ static int rwnx_cfg80211_del_mpath(struct wiphy *wiphy, struct net_device *dev,
  * @change_mpath: change a given mesh path
  */
 static int rwnx_cfg80211_change_mpath(struct wiphy *wiphy, struct net_device *dev,
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(3, 16, 0))
-		u8 *dst,
-		u8 *next_hop
-#else
 		const u8 *dst,
 		const u8 *next_hop
-#endif
 )
 {
     struct rwnx_vif *rwnx_vif = netdev_priv(dev);
@@ -6078,7 +5235,6 @@ static int rwnx_cfg80211_dump_mpath(struct wiphy *wiphy, struct net_device *dev,
     return 0;
 }
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 19, 0)
 /**
  * @get_mpp: get a mesh proxy path for the given parameters
  */
@@ -6159,7 +5315,6 @@ static int rwnx_cfg80211_dump_mpp(struct wiphy *wiphy, struct net_device *dev,
 
     return 0;
 }
-#endif /* version >= 3.19 */
 
 /**
  * @get_mesh_config: Get the current mesh configuration
@@ -6381,13 +5536,9 @@ static struct cfg80211_ops rwnx_cfg80211_ops = {
     .start_radar_detection = rwnx_cfg80211_start_radar_detection,
     .update_ft_ies = rwnx_cfg80211_update_ft_ies,
     .set_cqm_rssi_config = rwnx_cfg80211_set_cqm_rssi_config,
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 16, 0)
     .channel_switch = rwnx_cfg80211_channel_switch,
-#endif
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 19, 0)
     //.tdls_channel_switch = rwnx_cfg80211_tdls_channel_switch,
     //.tdls_cancel_channel_switch = rwnx_cfg80211_tdls_cancel_channel_switch,
-#endif
     //.tdls_mgmt = rwnx_cfg80211_tdls_mgmt,
     //.tdls_oper = rwnx_cfg80211_tdls_oper,
     .change_bss = rwnx_cfg80211_change_bss,
@@ -6411,11 +5562,7 @@ static void rwnx_wdev_unregister(struct rwnx_hw *rwnx_hw)
 
     rtnl_lock();
     list_for_each_entry_safe(rwnx_vif, tmp, &rwnx_hw->vifs, list) {
-    #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0)
         rwnx_cfg80211_del_iface(rwnx_hw->wiphy, &rwnx_vif->wdev);
-    #else
-        rwnx_cfg80211_del_iface(rwnx_hw->wiphy, rwnx_vif->ndev);
-    #endif
     }
     rtnl_unlock();
 }
@@ -6471,10 +5618,8 @@ static void rwnx_enable_mesh(struct rwnx_hw *rwnx_hw)
     rwnx_cfg80211_ops.change_mpath = rwnx_cfg80211_change_mpath;
     rwnx_cfg80211_ops.get_mpath = rwnx_cfg80211_get_mpath;
     rwnx_cfg80211_ops.dump_mpath = rwnx_cfg80211_dump_mpath;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 19, 0)
     rwnx_cfg80211_ops.get_mpp = rwnx_cfg80211_get_mpp;
     rwnx_cfg80211_ops.dump_mpp = rwnx_cfg80211_dump_mpp;
-#endif
     rwnx_cfg80211_ops.get_mesh_config = rwnx_cfg80211_get_mesh_config;
     rwnx_cfg80211_ops.update_mesh_config = rwnx_cfg80211_update_mesh_config;
     rwnx_cfg80211_ops.join_mesh = rwnx_cfg80211_join_mesh;
@@ -6520,19 +5665,6 @@ u32 patch_tbl[][2] =
 };
 #else
 //#ifdef CONFIG_ROM_PATCH_EN
-#if 0
-u32 patch_tbl[][2] =
-{
-    {0x0044, 0x02000001},
-    {0x0058, 0x001a0000},
-    {0x005c, 0x00002020},
-    {0x0060, 0x001a2020}, //pkt base
-    {0x0064, 0x00021820}, //pkt size
-    {0x0080, 0x00190000},
-    {0x0084, 0x0000fc00},//63kB
-    {0x0088, 0x0019fc00}
-};
-#else
 u32 patch_tbl[][2] =
 {
     #ifdef USE_5G
@@ -6541,7 +5673,6 @@ u32 patch_tbl[][2] =
     {0x00b4, 0xf3010000},
     #endif
 };
-#endif
 #endif
 
 u32 patch_tbl_1[14][2] =
@@ -8457,45 +7588,6 @@ static int wdt_config(struct rwnx_hw *rwnx_hw)
     }
     return ret;
 }
-#if 0
-static void rf_config(struct rwnx_hw *rwnx_hw)
-{
-    int ret;
-    ret = rwnx_send_dbg_mem_mask_write_req(rwnx_hw,
-                rf_tbl_masked[0][0], rf_tbl_masked[0][1], rf_tbl_masked[0][2]);
-    if (ret) {
-        printk("rf config %x write fail: %d\n", rf_tbl_masked[0][0], ret);
-    }
-}
-#endif
-#if 0
-static int start_from_bootrom(struct rwnx_hw *rwnx_hw)
-{
-    int ret = 0;
-
-	/* memory access */
-#ifdef CONFIG_ROM_PATCH_EN
-	const u32 rd_addr = ROM_FMAC_FW_ADDR;
-	const u32 fw_addr = ROM_FMAC_FW_ADDR;
-#else
-	const u32 rd_addr = RAM_FMAC_FW_ADDR;
-	const u32 fw_addr = RAM_FMAC_FW_ADDR;
-#endif
-	struct dbg_mem_read_cfm rd_cfm;
-	printk("Read FW mem: %08x\n", rd_addr);
-	if ((ret = rwnx_send_dbg_mem_read_req(rwnx_hw, rd_addr, &rd_cfm))) {
-		return -1;
-	}
-	printk("cfm: [%08x] = %08x\n", rd_cfm.memaddr, rd_cfm.memdata);
-
-	/* fw start */
-	printk("Start app: %08x\n", fw_addr);
-	if ((ret = rwnx_send_dbg_start_app_req(rwnx_hw, fw_addr, HOST_START_APP_AUTO))) {
-		return -1;
-	}
-	return 0;
-}
-#endif
 /**
  *
  */
@@ -8762,12 +7854,6 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
     tcp_ack_init(rwnx_hw);
 #endif
 
-#if 0
-    if ((ret = rwnx_parse_configfile(rwnx_hw, RWNX_CONFIG_FW_NAME, &init_conf))) {
-        wiphy_err(wiphy, "rwnx_parse_configfile failed\n");
-        goto err_config;
-    }
-#else
     memcpy(init_conf.mac_addr, dflt_mac, ETH_ALEN);
 
     if(wifi_mac_addr != 0){
@@ -8775,7 +7861,6 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
     if (mac_addr[0] | mac_addr[1] | mac_addr[2] | mac_addr[3])
         memcpy(init_conf.mac_addr, mac_addr, ETH_ALEN);
     }
-#endif
 
     rwnx_hw->vif_started = 0;
     rwnx_hw->monitor_vif = RWNX_INVALID_VIF;
@@ -8873,45 +7958,31 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
     BIT(NL80211_IFTYPE_AP_VLAN)     |
     BIT(NL80211_IFTYPE_P2P_CLIENT)  |
     BIT(NL80211_IFTYPE_P2P_GO)      |
-    #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 7, 0)
     #ifndef CONFIG_USE_P2P0
     BIT(NL80211_IFTYPE_P2P_DEVICE)  |
-    #endif
     #endif
     BIT(NL80211_IFTYPE_MONITOR);
 
 #if defined CONFIG_GPIO_WAKEUP || defined CONFIG_WOWLAN
 		/* Set WoWLAN flags */
 		printk("%s Wowlan support\r\n", __func__);
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 11, 0)
 		wiphy->wowlan = &aic_wowlan_support;
-#else
-		wiphy->wowlan.flags = aic_wowlan_support.flags;
-#endif
 #endif
 
     wiphy->flags |= WIPHY_FLAG_HAS_REMAIN_ON_CHANNEL |
-        #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 12, 0))
         WIPHY_FLAG_HAS_CHANNEL_SWITCH |
-        #endif
         WIPHY_FLAG_4ADDR_STATION |
         WIPHY_FLAG_4ADDR_AP;
 
-    #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 16, 0)
     wiphy->max_num_csa_counters = BCN_MAX_CSA_CPT;
-    #endif
 
     wiphy->max_remain_on_channel_duration = rwnx_hw->mod_params->roc_dur_max;
 
     wiphy->features |= NL80211_FEATURE_NEED_OBSS_SCAN |
         NL80211_FEATURE_SK_TX_STATUS |
         NL80211_FEATURE_VIF_TXPOWER |
-        #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 12, 0)
         NL80211_FEATURE_ACTIVE_MONITOR |
-        #endif
-        #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 16, 0)
         NL80211_FEATURE_AP_MODE_CHAN_WIDTH_CHANGE |
-        #endif
         0;
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 17, 0) || defined(CONFIG_WPA3_FOR_OLD_KERNEL)
@@ -8937,15 +8008,11 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
 
     rwnx_hw->ext_capa[0] = WLAN_EXT_CAPA1_EXT_CHANNEL_SWITCHING;
     rwnx_hw->ext_capa[7] = WLAN_EXT_CAPA8_OPMODE_NOTIF;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 9, 0)
     wiphy->extended_capabilities = rwnx_hw->ext_capa;
     wiphy->extended_capabilities_mask = rwnx_hw->ext_capa;
     wiphy->extended_capabilities_len = ARRAY_SIZE(rwnx_hw->ext_capa);
-#endif
 #ifdef CONFIG_SCHED_SCAN
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 12, 0)
     wiphy->max_sched_scan_reqs = 1;
-#endif
     wiphy->max_sched_scan_ssids = SCAN_SSID_MAX;//16;
     wiphy->max_match_sets = SCAN_SSID_MAX;//16;
     wiphy->max_sched_scan_ie_len = 2048;
@@ -9057,9 +8124,6 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
         goto err_add_interface;
     }
 
-#if 0
-    wiphy_info(wiphy, "New interface create %s", vif->ndev->name);
-#endif
 
 	AICWFDBG(LOGINFO, "New interface create %s\r\n", vif->ndev->name);
 
@@ -9081,13 +8145,7 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
         //wiphy_info(wiphy, "New interface create %s", vif->ndev->name);
         AICWFDBG(LOGINFO, "New interface create %s \r\n", vif->ndev->name);
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
-        init_timer(&rwnx_hw->p2p_alive_timer);
-        rwnx_hw->p2p_alive_timer.data = (unsigned long)vif;
-        rwnx_hw->p2p_alive_timer.function = aicwf_p2p_alive_timeout;
-#else
         timer_setup(&rwnx_hw->p2p_alive_timer, aicwf_p2p_alive_timeout, 0);
-#endif
         rwnx_hw->is_p2p_alive = 0;
         rwnx_hw->is_p2p_connected = 0;
         atomic_set(&rwnx_hw->p2p_alive_timer_count, 0);
@@ -9097,13 +8155,7 @@ if((g_rwnx_plat->usbdev->chipid == PRODUCT_ID_AIC8801) ||
 		rwnx_hw->pwrloss_lvl = 0;
 		rwnx_hw->sta_rssi_idx = 0;
 		rwnx_hw->read_rssi_vif = vif;
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 14, 0)
-		init_timer(&rwnx_hw->pwrloss_timer);
-		rwnx_hw->pwrloss_timer.data = (ulong) vif;
-		rwnx_hw->pwrloss_timer.function = aicwf_pwrloss_timer;
-#else
 		timer_setup(&rwnx_hw->pwrloss_timer, aicwf_pwrloss_timer, 0);
-#endif
 		INIT_WORK(&rwnx_hw->pwrloss_work, aicwf_pwrloss_worker);
 		mod_timer(&rwnx_hw->pwrloss_timer, jiffies + msecs_to_jiffies(RSSI_GET_INTERVAL));
 #endif
@@ -9297,11 +8349,7 @@ module_param(wifi_mac_addr,charp, 0);
 MODULE_PARM_DESC(wifi_mac_addr, "Configures mac addr.");
 module_init(rwnx_mod_init);
 module_exit(rwnx_mod_exit);
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)
 MODULE_IMPORT_NS("VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver");
-#elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
-MODULE_IMPORT_NS(VFS_internal_I_am_really_a_filesystem_and_am_NOT_a_driver);
-#endif
 MODULE_FIRMWARE(RWNX_CONFIG_FW_NAME);
 
 MODULE_DESCRIPTION(RW_DRV_DESCRIPTION);

@@ -29,11 +29,7 @@
 		#include <linux/ipv6.h>
 		#include <linux/icmpv6.h>
 		#include <net/ndisc.h>
-		#if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 24))
 			#include <net/ip6_checksum.h>
-		#else
-			#include <net/checksum.h>
-		#endif
 	#endif
 #endif
 
@@ -1442,34 +1438,6 @@ int nat25_handle_frame(struct rwnx_vif *vif, struct sk_buff *skb)
 	return 0;
 }
 
-#if 0
-void mac_clone(_adapter *priv, unsigned char *addr)
-{
-	struct sockaddr sa;
-
-	memcpy(sa.sa_data, addr, ETH_ALEN);
-	RTW_INFO("MAC Clone: Addr=%02x%02x%02x%02x%02x%02x\n",
-		 addr[0], addr[1], addr[2], addr[3], addr[4], addr[5]);
-	rtl8192cd_set_hwaddr(priv->dev, &sa);
-}
-
-
-int mac_clone_handle_frame(_adapter *priv, struct sk_buff *skb)
-{
-	if (priv->ethBrExtInfo.macclone_enable && !priv->macclone_completed) {
-		if (!(skb->data[ETH_ALEN] & 1)) {	/* check any other particular MAC add */
-			if (memcmp(skb->data + ETH_ALEN, GET_MY_HWADDR(priv), ETH_ALEN) &&
-			    ((priv->dev->br_port) &&
-			     memcmp(skb->data + ETH_ALEN, priv->br_mac, ETH_ALEN))) {
-				mac_clone(priv, skb->data + ETH_ALEN);
-				priv->macclone_completed = 1;
-			}
-		}
-	}
-
-	return 0;
-}
-#endif /* 0 */
 
 #define SERVER_PORT			67
 #define CLIENT_PORT			68
@@ -1521,7 +1489,6 @@ void dhcp_flag_bcast(struct rwnx_vif *vif, struct sk_buff *skb)
 
 							printk("DHCP: change flag of DHCP request to broadcast.\n");
 					
-						#if 1
 							/* or BROADCAST flag */
 							dhcph->flags |= htons(BROADCAST_FLAG);
 							/* recalculate checksum */
@@ -1530,7 +1497,6 @@ void dhcp_flag_bcast(struct rwnx_vif *vif, struct sk_buff *skb)
 							while (sum >> 16)
 								sum = (sum & 0xffff) + (sum >> 16);
 							udph->check = ~sum;
-						#endif
 						}
 					}
 				}

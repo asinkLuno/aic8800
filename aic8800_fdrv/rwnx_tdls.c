@@ -450,11 +450,7 @@ rwnx_tdls_add_aid_ie(struct rwnx_vif *rwnx_vif, struct sk_buff *skb)
 {
     u8 *pos = (void *)skb_put(skb, 4);
 
-    #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 12, 0)
     *pos++ = WLAN_EID_AID;
-    #else
-    *pos++ = 197;
-    #endif
     *pos++ = 2; /* len */
     *pos++ = rwnx_vif->sta.ap->aid;
 }
@@ -768,13 +764,11 @@ rwnx_tdls_send_mgmt_packet_data(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_v
                       initiator, extra_ies, extra_ies_len, oper_class, chandef);
 
     if (action_code == WLAN_PUB_ACTION_TDLS_DISCOVER_RES) {
-        #if (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
         struct cfg80211_mgmt_tx_params params;
 
         memset(&params, 0, sizeof(params));
         params.len = skb->len;
         params.buf = skb->data;
-        #endif
         #if (LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0))
         /* Internally generated frame: cfg80211 did not give us a cookie */
         ret = rwnx_start_mgmt_xmit(rwnx_vif, NULL, &params, false, 0);

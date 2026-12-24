@@ -126,11 +126,7 @@ struct rwnx_cmd_mgr {
     u32 queue_sz;
     u32 max_queue_sz;
     spinlock_t cb_lock;
-    #if 0
-    void *sdiodev;
-    #else
     void *usbdev;
-    #endif
     struct list_head cmds;
 
     int  (*queue)(struct rwnx_cmd_mgr *, struct rwnx_cmd *);
@@ -144,12 +140,6 @@ struct rwnx_cmd_mgr {
 };
 
 
-#if 0
-#define WAKE_CMD_WORK(cmd_mgr) \
-    do { \
-        queue_work((cmd_mgr)->cmd_wq, &cmd_mgr->cmdWork); \
-    } while (0)
-#endif
 void rwnx_cmd_mgr_init(struct rwnx_cmd_mgr *cmd_mgr);
 void rwnx_cmd_mgr_deinit(struct rwnx_cmd_mgr *cmd_mgr);
 int cmd_mgr_queue_force_defer(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd);

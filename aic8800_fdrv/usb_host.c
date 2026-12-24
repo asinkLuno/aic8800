@@ -143,12 +143,6 @@ int aicwf_rwnx_usb_platform_init(struct aic_usb_dev *usbdev)
     rwnx_plat->usbdev = usbdev;
 
     ret = rwnx_platform_init(rwnx_plat, &drvdata);
-#if 0
-    pci_set_drvdata(pci_dev, drvdata);
-
-    if (ret)
-        rwnx_plat->deinit(rwnx_plat);
-#endif
     return ret;
 }
 

@@ -35,13 +35,7 @@ extern atomic_t aicwf_deinit_atomic;
 
 #ifdef CONFIG_TXRX_THREAD_PRIO
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0))
 #include "uapi/linux/sched/types.h"
-#elif (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 15, 0))
-#include "linux/sched/types.h"
-#else
-#include "linux/sched/rt.h"
-#endif
 
 int bustx_thread_prio = 1;
 module_param(bustx_thread_prio, int, 0);
@@ -403,11 +397,6 @@ static void aicwf_usb_rx_complete(struct urb *urb)
 		}
     }
 
-#if 0
-    if ((urb->actual_length > 1600 * 30) && (aicwf_usb_rx_aggr)) {
-	printk("r%d\n", urb->actual_length);
-    }
-#endif
 
     if (usb_dev->state == USB_UP_ST) {
 
@@ -863,11 +852,6 @@ static void aicwf_usb_rx_submit_all_urb(struct aic_usb_dev *usb_dev)
         if (aicwf_usb_submit_rx_urb(usb_dev, usb_buf)) {
             AICWFDBG(LOGERROR, "sub rx fail\n");
             return;
-            #if 0
-            AICWFDBG(LOGERROR, "usb rx refill fail\n");
-            if (usb_dev->state != USB_UP_ST)
-                return;
-            #endif
         }
     }
     usb_dev->rx_prepare_ready = true;
@@ -1226,19 +1210,12 @@ void aicwf_tasklet_tx_process(struct aic_usb_dev *usb_dev){
 
 static inline void aic_thread_wait_stop(void)
 {
-#if 1// PLATFORM_LINUX
-	#if 0
-	while (!kthread_should_stop())
-		rtw_msleep_os(10);
-	#else
 	set_current_state(TASK_INTERRUPTIBLE);
 	while (!kthread_should_stop()) {
 		schedule();
 		set_current_state(TASK_INTERRUPTIBLE);
 	}
 	__set_current_state(TASK_RUNNING);
-	#endif
-#endif
 }
 
 
@@ -1249,32 +1226,18 @@ int usb_bustx_thread(void *data)
     int set_cpu_ret = 0;
 
 #ifdef CONFIG_THREAD_INFO_IN_TASK
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 16, 0))
 	AICWFDBG(LOGINFO, "%s the cpu is:%d\n", __func__, current->thread_info.cpu);
-#else
-    AICWFDBG(LOGINFO, "%s the cpu is:%d\n", __func__, current->cpu);
-#endif
 #endif
     set_cpu_ret = set_cpus_allowed_ptr(current, cpumask_of(1));
 #ifdef CONFIG_THREAD_INFO_IN_TASK
     AICWFDBG(LOGINFO, "%s set_cpu_ret is:%d\n", __func__, set_cpu_ret);
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 16, 0))
 	AICWFDBG(LOGINFO, "%s change cpu to:%d\n", __func__, current->thread_info.cpu);
-#else
-    AICWFDBG(LOGINFO, "%s change cpu to:%d\n", __func__, current->cpu);
-#endif
 #endif
 
 
 #ifdef CONFIG_TXRX_THREAD_PRIO
 	if (bustx_thread_prio > 0) {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0))
         sched_set_fifo_low(current);
-#else
-        struct sched_param param;
-        param.sched_priority = (bustx_thread_prio < MAX_RT_PRIO)?bustx_thread_prio:(MAX_RT_PRIO-1);
-        sched_setscheduler(current, SCHED_FIFO, &param);
-#endif
 	}
 #endif
 	AICWFDBG(LOGINFO, "%s the policy of current thread is:%d\n", __func__, current->policy);
@@ -1283,12 +1246,6 @@ int usb_bustx_thread(void *data)
 
 
     while (1) {
-		#if 0
-        if(kthread_should_stop()) {
-            usb_err("usb bustx thread stop 2\n");
-            break;
-        }
-		#endif
         if (!wait_for_completion_interruptible(&bus->bustx_trgg)) {
             if(usbdev->bus_if->state == BUS_DOWN_ST){
 				AICWFDBG(LOGINFO, "usb bustx thread will to stop\n");
@@ -1316,31 +1273,17 @@ int usb_busrx_thread(void *data)
     int set_cpu_ret = 0;
     
 #ifdef CONFIG_THREAD_INFO_IN_TASK
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 16, 0))
 	AICWFDBG(LOGINFO, "%s the cpu is:%d\n", __func__, current->thread_info.cpu);
-#else
-    AICWFDBG(LOGINFO, "%s the cpu is:%d\n", __func__, current->cpu);
-#endif
 #endif
     set_cpu_ret = set_cpus_allowed_ptr(current, cpumask_of(1));
 #ifdef CONFIG_THREAD_INFO_IN_TASK
     AICWFDBG(LOGINFO, "%s set_cpu_ret is:%d\n", __func__, set_cpu_ret);
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 16, 0))
 	AICWFDBG(LOGINFO, "%s change cpu to:%d\n", __func__, current->thread_info.cpu);
-#else
-    AICWFDBG(LOGINFO, "%s change cpu to:%d\n", __func__, current->cpu);
-#endif
 #endif
 
 #ifdef CONFIG_TXRX_THREAD_PRIO
 	if (busrx_thread_prio > 0) {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0))
         sched_set_fifo_low(current);
-#else
-		struct sched_param param;
-		param.sched_priority = (busrx_thread_prio < MAX_RT_PRIO)?busrx_thread_prio:(MAX_RT_PRIO-1);
-		sched_setscheduler(current, SCHED_FIFO, &param);
-#endif
 	}
 #endif
 	AICWFDBG(LOGINFO, "%s the policy of current thread is:%d\n", __func__, current->policy);
@@ -1348,12 +1291,6 @@ int usb_busrx_thread(void *data)
 	AICWFDBG(LOGINFO, "%s the current pid is:%d\n", __func__, current->pid);
 
     while (1) {
-#if 0
-        if(kthread_should_stop()) {
-            usb_err("usb busrx thread stop 2\n");
-            break;
-        }
-#endif
 		//rx_priv->rx_thread_working = 0;//AIDEN
         if (!wait_for_completion_interruptible(&bus_if->busrx_trgg)) {
             if(bus_if->state == BUS_DOWN_ST){
@@ -1379,13 +1316,7 @@ int usb_msg_busrx_thread(void *data)
 
 #ifdef CONFIG_TXRX_THREAD_PRIO
 	if (busrx_thread_prio > 0) {
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0))
         sched_set_fifo_low(current);
-#else
-        struct sched_param param;
-        param.sched_priority = (busrx_thread_prio < MAX_RT_PRIO)?busrx_thread_prio:(MAX_RT_PRIO-1);
-        sched_setscheduler(current, SCHED_FIFO, &param);
-#endif
 	}
 #endif
 	AICWFDBG(LOGINFO, "%s the policy of current thread is:%d\n", __func__, current->policy);
@@ -1395,12 +1326,6 @@ int usb_msg_busrx_thread(void *data)
 
 
     while (1) {
-#if 0
-        if(kthread_should_stop()) {
-            usb_err("usb msg busrx thread stop\n");
-            break;
-        }
-#endif
         if (!wait_for_completion_interruptible(&bus_if->msg_busrx_trgg)) {
             if(bus_if->state == BUS_DOWN_ST){
 		AICWFDBG(LOGINFO, "usb msg busrx thread will to stop\n");
@@ -1439,12 +1364,6 @@ static int aicwf_usb_bus_txmsg(struct device *dev, u8 *buf, u32 len)
     if (buf == NULL || len == 0 || usb_dev->msg_out_urb == NULL)
         return -EINVAL;
 
-#if 0
-    if (test_and_set_bit(0, &usb_dev->msg_busy)) {
-        usb_err("In a control frame option, can't tx!\n");
-        return -EIO;
-    }
-#endif
 
     usb_dev->msg_finished = false;
 
@@ -1495,9 +1414,6 @@ static int aicwf_usb_bus_txmsg(struct device *dev, u8 *buf, u32 len)
         goto exit;
     }
 exit:
-#if 0
-    clear_bit(0, &usb_dev->msg_busy);
-#endif
     return ret;
 }
 
@@ -1524,11 +1440,7 @@ static void aicwf_usb_free_urb(struct list_head *q, spinlock_t *qlock)
         #if defined CONFIG_USB_NO_TRANS_DMA_MAP
         // free dma buf if needed
         if (usb_buf->data_buf) {
-            #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 35))
             usb_free_coherent(usb_buf->usbdev->udev, DATA_BUF_MAX, usb_buf->data_buf, usb_buf->data_dma_trans_addr);
-            #else
-            usb_buffer_free(usb_buf->usbdev->udev, DATA_BUF_MAX, usb_buf->data_buf, usb_buf->data_dma_trans_addr);
-            #endif
             usb_buf->data_buf = NULL;
             usb_buf->data_dma_trans_addr = 0x0;
         }
@@ -1586,11 +1498,7 @@ static int aicwf_usb_alloc_tx_urb(struct aic_usb_dev *usb_dev)
         #endif
         #if defined CONFIG_USB_NO_TRANS_DMA_MAP
         // alloc dma buf
-        #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 35))
         usb_buf->data_buf = usb_alloc_coherent(usb_dev->udev, DATA_BUF_MAX, (in_interrupt() ? GFP_ATOMIC : GFP_KERNEL), &usb_buf->data_dma_trans_addr);
-        #else
-        usb_buf->data_buf = usb_buffer_alloc(usb_dev->udev, DATA_BUF_MAX, (in_interrupt() ? GFP_ATOMIC : GFP_KERNEL), &usb_buf->data_dma_trans_addr);
-        #endif
         if (usb_buf->data_buf == NULL) {
             usb_err("could not allocate tx data dma buf\n");
             goto err;
@@ -1829,15 +1737,6 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
     #if defined CONFIG_USB_NO_TRANS_DMA_MAP
     #error "CONFIG_USB_NO_TRANS_DMA_MAP not supported"
     #endif
-#if 0
-	usb_buf->usb_align_data = (u8*)kmalloc(sizeof(u8) * buf_len + align_param, GFP_ATOMIC);
-
-	align = ((unsigned long)(usb_buf->usb_align_data)) & (align_param - 1);
-	memcpy(usb_buf->usb_align_data + (align_param - align), buf, buf_len);
-
-    usb_fill_bulk_urb(usb_buf->urb, usb_dev->udev, usb_dev->bulk_out_pipe,
-                usb_buf->usb_align_data + (align_param - align), buf_len, aicwf_usb_tx_complete, usb_buf);
-#else
     if (!IS_ALIGNED((unsigned long)buf, align_param)) {
         usb_buf->usb_align_data = (u8*)kmalloc(sizeof(u8) * buf_len + align_param, GFP_ATOMIC);
         if (usb_buf->usb_align_data) {
@@ -1851,7 +1750,6 @@ static int aicwf_usb_bus_txdata(struct device *dev, struct sk_buff *skb)
 
     usb_fill_bulk_urb(usb_buf->urb, usb_dev->udev, usb_dev->bulk_out_pipe,
                 buf_align, buf_len, aicwf_usb_tx_complete, usb_buf);
-#endif
 #else
 	usb_fill_bulk_urb(usb_buf->urb, usb_dev->udev, usb_dev->bulk_out_pipe,
 			buf, buf_len, aicwf_usb_tx_complete, usb_buf);
@@ -1935,11 +1833,7 @@ static void aicwf_usb_cancel_all_urbs_(struct aic_usb_dev *usb_dev)
         #if defined CONFIG_USB_NO_TRANS_DMA_MAP
         // free dma buf if needed
         if (usb_buf->data_buf) {
-            #if (LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 35))
             usb_free_coherent(usb_buf->usbdev->udev, DATA_BUF_MAX, usb_buf->data_buf, usb_buf->data_dma_trans_addr);
-            #else
-            usb_buffer_free(usb_buf->usbdev->udev, DATA_BUF_MAX, usb_buf->data_buf, usb_buf->data_dma_trans_addr);
-            #endif
             usb_buf->data_buf = NULL;
             usb_buf->data_dma_trans_addr = 0x0;
         } else {
@@ -2227,16 +2121,12 @@ static int aicwf_parse_usb(struct aic_usb_dev *usb_dev, struct usb_interface *in
 #endif
 
     switch (usb->speed) {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 6, 0)
     case USB_SPEED_SUPER_PLUS:
         AICWFDBG(LOGINFO, "Aic super plus speed USB device detected\n");
         break;
-#endif
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 0, 0)
     case USB_SPEED_SUPER:
         AICWFDBG(LOGINFO, "Aic super speed USB device detected\n");
         break;
-#endif
     case USB_SPEED_HIGH:
         AICWFDBG(LOGINFO, "Aic high speed USB device detected\n");
         break;
@@ -2297,13 +2187,7 @@ static int rwnx_register_hostwake_irq(struct device *dev)
 //For Allwinner
 #ifdef CONFIG_PLATFORM_ALLWINNER
 		int irq_flags;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 4, 0)
 	hostwake_irq_num = sunxi_wlan_get_oob_irq(&irq_flags, &wakeup_enable);
-#else
-	hostwake_irq_num = sunxi_wlan_get_oob_irq();
-	irq_flags = sunxi_wlan_get_oob_irq_flags();
-	wakeup_enable = 1;
-#endif
 #endif //CONFIG_PLATFORM_ALLWINNER
 
 
@@ -2551,12 +2435,6 @@ static void aicwf_usb_disconnect(struct usb_interface *intf)
         return;
     }
 
-#if 0
-	if(timer_pending(&usb_dev->rwnx_hw->p2p_alive_timer) && usb_dev->rwnx_hw->is_p2p_alive == 1){
-		printk("%s del timer rwnx_hw->p2p_alive_timer \r\n", __func__);
-		rwnx_del_timer(&usb_dev->rwnx_hw->p2p_alive_timer);
-	}
-#endif
     aicwf_bus_deinit(usb_dev->dev);
     aicwf_usb_deinit(usb_dev);
 
@@ -2662,9 +2540,7 @@ static struct usb_driver aicwf_usbdrvr = {
 #else
     .supports_autosuspend = 0,
 #endif
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 5, 0)
     .disable_hub_initiated_lpm = 1,
-#endif
 };
 
 void aicwf_usb_register(void)
@@ -2707,11 +2583,9 @@ void aicwf_usb_exit(void)
 		mdelay(500);
 	}
 
-#if 1
     if(g_rwnx_plat && g_rwnx_plat->enabled){
         rwnx_platform_deinit(g_rwnx_plat->usbdev->rwnx_hw);
     }
-#endif
 
 	up(&aicwf_deinit_sem);
 	atomic_set(&aicwf_deinit_atomic, 1);

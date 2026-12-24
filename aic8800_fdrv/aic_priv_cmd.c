@@ -148,38 +148,6 @@ extern char country_code[];
 
 #define CMD_MAXARGS 30
 
-#if 0//#include <linux/ctype.h>
-#define isblank(c)		((c) == ' ' || (c) == '\t')
-#define isascii(c)		(((unsigned char)(c)) <= 0x7F)
-
-static int isdigit(unsigned char c)
-{
-	return ((c >= '0') && (c <='9'));
-}
-
-static int isxdigit(unsigned char c)
-{
-	if ((c >= '0') && (c <='9'))
-		return 1;
-	if ((c >= 'a') && (c <='f'))
-		return 1;
-	if ((c >= 'A') && (c <='F'))
-		return 1;
-	return 0;
-}
-
-static int islower(unsigned char c)
-{
-	return ((c >= 'a') && (c <='z'));
-}
-
-static unsigned char toupper(unsigned char c)
-{
-	if (islower(c))
-		c -= 'a'-'A';
-	return c;
-}
-#endif
 
 static int parse_line (char *line, char *argv[])
 {
@@ -1342,13 +1310,8 @@ static int aic_priv_cmd_country_set(struct rwnx_hw *rwnx_hw, int argc,
 
 	regdomain = getRegdomainFromRwnxDB(rwnx_hw->wiphy, argv[1]);
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 0, 0)
 	ret = regulatory_set_wiphy_regd(
 		rwnx_hw->wiphy, regdomain);
-#else
-	ret = wiphy_apply_custom_regulatory(
-		rwnx_hw->wiphy, regdomain);
-#endif /* LINUX_VERSION_CODE >= KERNEL_VERSION(4, 0, 0) */
 
 #ifdef CONFIG_RADAR_OR_IR_DETECT
 	rwnx_radar_set_domain(&rwnx_hw->radar, regdomain->dfs_region);
@@ -1621,12 +1584,6 @@ int handle_private_cmd(struct net_device *net, char *command, u32 cmd_len)
 	
 	RWNX_DBG(RWNX_FN_ENTRY_STR);
 
-#if 0
-	if(!testmode) {
-		AICWFDBG(LOGERROR, "not in testmode\n");
-		return -1;
-	}
-#endif
 
 	argc = parse_line(command, argv);
 	if (argc == 0) {
@@ -1714,19 +1671,10 @@ void set_vendor_extension_ie(char *command){
 
 }
 #endif//CONFIG_SET_VENDOR_EXTENSION_IE
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
 int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy, struct net_device *dev,
                                              struct cfg80211_chan_def *chandef);
-#else
-int rwnx_cfg80211_set_monitor_channel_(struct wiphy *wiphy,
-                                             struct cfg80211_chan_def *chandef);
-#endif
 int rwnx_atoi2(char *value, int c_len);
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
 void set_mon_chan(struct rwnx_vif *vif, struct net_device *dev, char *parameter)
-#else
-void set_mon_chan(struct rwnx_vif *vif, char *parameter)
-#endif
 {
     struct cfg80211_chan_def *chandef = NULL;
     int freq = 0;
@@ -1749,11 +1697,7 @@ void set_mon_chan(struct rwnx_vif *vif, char *parameter)
     chandef->center_freq1 = chandef->chan->center_freq;
     chandef->center_freq2 = 0;
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
     rwnx_cfg80211_set_monitor_channel_(vif->rwnx_hw->wiphy, dev, chandef);
-#else
-    rwnx_cfg80211_set_monitor_channel_(vif->rwnx_hw->wiphy, chandef);
-#endif
 
     vfree(chandef->chan);
     vfree(chandef);
@@ -1884,11 +1828,7 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
 	}
 
 #ifdef CONFIG_COMPAT
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 6, 0))
 	if (in_compat_syscall())
-#else
-	if (is_compat_task())
-#endif
 	{
 		compat_android_wifi_priv_cmd compat_priv_cmd;
 		if (copy_from_user(&compat_priv_cmd, ifr->ifr_data, sizeof(compat_android_wifi_priv_cmd))) {
@@ -1933,7 +1873,6 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
 	AICWFDBG(LOGINFO, "buf_size=%d\n", buf_size);
 
 
-#if 1//Handle Android command
 	if(!strncasecmp(command, CMD_SET_COUNTRY, strlen(CMD_SET_COUNTRY)) &&
 		strncasecmp(command, "country_set", strlen("country_set"))) {
 		skip = strlen(CMD_SET_COUNTRY) + 1;
@@ -1943,25 +1882,11 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
 			ret = -EINVAL;
 			goto exit;
 		}
-#if 0
-		for(index = 0; index < reg_regdb_size; index++){
-			regdomain = getRegdomainFromRwnxDBIndex(vif->rwnx_hw->wiphy, index);
-			if((ret = regulatory_set_wiphy_regd(vif->rwnx_hw->wiphy, regdomain))){
-				AICWFDBG(LOGERROR, "regulatory_set_wiphy_regd fail \r\n");
-			}else{
-				AICWFDBG(LOGINFO, "regulatory_set_wiphy_regd ok \r\n");
-			}
-		}
-#endif
 		AICWFDBG(LOGINFO, "%s country code:%c%c\n", __func__, toupper(country[0]), toupper(country[1]));
 		regdomain = getRegdomainFromRwnxDB(vif->rwnx_hw->wiphy, country);
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 0, 0)
 		if((ret = regulatory_set_wiphy_regd(vif->rwnx_hw->wiphy, regdomain))){
 			AICWFDBG(LOGERROR, "regulatory_set_wiphy_regd fail \r\n");
 		}
-#else
-		wiphy_apply_custom_regulatory(vif->rwnx_hw->wiphy, regdomain);
-#endif
 
 #ifdef CONFIG_RADAR_OR_IR_DETECT
 		rwnx_radar_set_domain(&vif->rwnx_hw->radar, regdomain->dfs_region);
@@ -2011,11 +1936,7 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
 	    char *set_parameter;
         skip = strlen(CMD_SET_MON_FREQ) + 1;
 		set_parameter = command + skip;
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0))
 	    set_mon_chan(vif, net, set_parameter);
-#else
-	    set_mon_chan(vif, set_parameter);
-#endif
 		ret = 0;
 		goto exit;
     }
@@ -2041,7 +1962,6 @@ int android_priv_cmd(struct net_device *net, struct ifreq *ifr, int cmd)
         goto exit;
     }
 
-#endif//Handle Android command
 
 	bytes_written = handle_private_cmd(net, command, priv_cmd.total_len);
 

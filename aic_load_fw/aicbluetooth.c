@@ -417,11 +417,7 @@ static int aic_load_firmware(u32 ** fw_buf, const char *name, struct device *dev
     }
 
 
-    #if LINUX_VERSION_CODE > KERNEL_VERSION(4, 13, 16)
     rdlen = kernel_read(fp, buffer, size, &fp->f_pos);
-    #else
-    rdlen = kernel_read(fp, fp->f_pos, buffer, size);
-    #endif
 
     if(size != rdlen){
             printk("%s: %s file rdlen invalid %d %d\n", __func__, name, (int)rdlen, size);
@@ -439,27 +435,6 @@ static int aic_load_firmware(u32 ** fw_buf, const char *name, struct device *dev
     }
 
 
-#if 0
-   /*start to transform the data format*/
-    src = (u32*)buffer;
-    //printk("malloc dst\n");
-    dst = (u32*)vmalloc(size);
-    memset(dst, 0, size);
-
-    if(!dst){
-            *fw_buf=NULL;
-            __putname(path);
-            filp_close(fp,NULL);
-            fp=NULL;
-            vfree(buffer);
-            buffer=NULL;
-            return -1;
-    }
-
-    for(i=0;i<(size/4);i++){
-            dst[i] = src[i];
-    }
-#endif
 
     __putname(path);
     filp_close(fp,NULL);

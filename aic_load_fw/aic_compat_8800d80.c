@@ -269,36 +269,6 @@ int aicwf_patch_config_8800d80(struct aic_usb_dev *usb_dev)
 }
 
 
-#if 0
-extern char aic_fw_path[200];
-
-int rwnx_plat_userconfig_load_8800d80(struct aic_usb_dev *usb_dev){
-    int size;
-    u32 *dst=NULL;
-    char *filename = FW_USERCONFIG_NAME_8800D80;
-
-    AICWFDBG(LOGINFO, "userconfig file path:%s \r\n", filename);
-
-    /* load file */
-    size = rwnx_request_firmware_common(usb_dev, &dst, filename);
-    if (size <= 0) {
-            AICWFDBG(LOGERROR, "wrong size of firmware file\n");
-            dst = NULL;
-            return 0;
-    }
-
-	/* Copy the file on the Embedded side */
-    AICWFDBG(LOGINFO, "### Load file done: %s, size=%d\n", filename, size);
-
-	rwnx_plat_userconfig_parsing((char *)dst, size);
-
-    rwnx_release_firmware_common(&dst);
-
-    AICWFDBG(LOGINFO, "userconfig download complete\n\n");
-    return 0;
-
-}
-#endif
 int system_config_8800d80(struct aic_usb_dev *usb_dev){
 		int syscfg_num;
 		int ret, cnt;
@@ -314,7 +284,6 @@ int system_config_8800d80(struct aic_usb_dev *usb_dev){
         }
 		chip_id = (u8)(rd_mem_addr_cfm.memdata >> 16);
 		printk("chip_id=%x, chip_mcu_id = %d\n", chip_id, chip_mcu_id);
-    #if 1
 		syscfg_num = sizeof(syscfg_tbl_8800d80) / sizeof(u32) / 2;
 		for (cnt = 0; cnt < syscfg_num; cnt++) {
 			ret = rwnx_send_dbg_mem_write_req(usb_dev, syscfg_tbl_8800d80[cnt][0], syscfg_tbl_8800d80[cnt][1]);
@@ -332,7 +301,6 @@ int system_config_8800d80(struct aic_usb_dev *usb_dev){
 				return ret;
 			}
 		}
-    #endif
     return 0;
 }
 
@@ -439,13 +407,6 @@ int aicfw_download_fw_8800d80(struct aic_usb_dev *usb_dev)
                 if(rwnx_plat_bin_fw_upload_android(usb_dev, RAM_FMAC_FW_ADDR_8800D80_U02, FW_BASE_NAME_8800D80_U02))
                     return -1;
             }
-            #if 0
-            if(rwnx_plat_bin_fw_upload_android(usb_dev, FW_RAM_CALIBMODE_ADDR_8800D80_U02, FW_CALIBMODE_NAME_8800D80_U02)) {
-                return -1;
-            }
-            if (rwnx_send_dbg_mem_write_req(usb_dev, 0x40500048, 0x1e0000))
-                return -1;
-            #endif
             if (aicwf_patch_config_8800d80(usb_dev)) {
                 return -1;
             }
@@ -459,15 +420,9 @@ int aicfw_download_fw_8800d80(struct aic_usb_dev *usb_dev)
             if(rwnx_plat_bin_fw_upload_android(usb_dev, patch_info.addr_patch, FW_PATCH_BASE_NAME_8800D80)) {
                 return -1;
             }
-            #if 0
-            if (rwnx_plat_bin_fw_patch_table_upload_android(usb_dev, FW_PATCH_TABLE_NAME_8800D80)) {
-                return -1;
-            }
-            #else
             if (aicbt_patch_table_load(usb_dev, head)) {
                 return -1;
             }
-            #endif
             if(rwnx_plat_bin_fw_upload_android(usb_dev, RAM_FMAC_FW_ADDR_8800D80, FW_BASE_NAME_8800D80)) {
                 return -1;
              }

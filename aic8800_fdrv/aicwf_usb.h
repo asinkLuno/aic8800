@@ -156,13 +156,8 @@ struct aic_usb_dev {
     int tx_free_count;
     int tx_post_count;
     bool rx_prepare_ready;
-#if 0
-    struct aicwf_usb_buf usb_tx_buf[AICWF_USB_TX_URBS];
-    struct aicwf_usb_buf usb_rx_buf[AICWF_USB_RX_URBS];
-#else
     struct aicwf_usb_buf *usb_tx_buf;
     struct aicwf_usb_buf *usb_rx_buf;
-#endif
 
 #ifdef CONFIG_USB_MSG_IN_EP
 	struct aicwf_usb_buf usb_msg_rx_buf[AICWF_USB_MSG_RX_URBS];

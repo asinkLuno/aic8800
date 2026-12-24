@@ -26,26 +26,6 @@ static inline void rwnx_prof_clear(struct rwnx_hw *rwnx_hw, int val)
     RWNX_REG_WRITE(val, rwnx_plat, RWNX_ADDR_SYSTEM, NXMAC_SW_CLEAR_PROFILING_ADDR);
 }
 
-#if 0
-/* Defines for SW Profiling registers values */
-enum {
-    TX_IPC_IRQ,
-    TX_IPC_EVT,
-    TX_PREP_EVT,
-    TX_DMA_IRQ,
-    TX_MAC_IRQ,
-    TX_PAYL_HDL,
-    TX_CFM_EVT,
-    TX_IPC_CFM,
-    RX_MAC_IRQ,                 // 8
-    RX_TRIGGER_EVT,
-    RX_DMA_IRQ,
-    RX_DMA_EVT,
-    RX_IPC_IND,
-    RX_MPDU_XFER,
-    DBG_PROF_MAX
-};
-#endif
 
 enum {
     SW_PROF_HOSTBUF_IDX = 12,
@@ -75,26 +55,6 @@ enum {
 };
 
 // [LT]For debug purpose only
-#if (0)
-#define SW_PROF_CHAN_CTXT_CFM_HDL_BIT       (21)
-#define SW_PROF_CHAN_CTXT_CFM_BIT           (22)
-#define SW_PROF_CHAN_CTXT_CFM_SWDONE_BIT    (23)
-#define SW_PROF_CHAN_CTXT_PUSH_BIT          (24)
-#define SW_PROF_CHAN_CTXT_QUEUE_BIT         (25)
-#define SW_PROF_CHAN_CTXT_TX_BIT            (26)
-#define SW_PROF_CHAN_CTXT_TX_PAUSE_BIT      (27)
-#define SW_PROF_CHAN_CTXT_PSWTCH_BIT        (28)
-#define SW_PROF_CHAN_CTXT_SWTCH_BIT         (29)
-
-// TO DO: update this
-
-#define REG_SW_SET_PROFILING_CHAN(env, bit)             \
-    rwnx_prof_set((struct rwnx_hw*)env, BIT(bit))
-
-#define REG_SW_CLEAR_PROFILING_CHAN(env, bit) \
-    rwnx_prof_clear((struct rwnx_hw*)env, BIT(bit))
-
-#else
 #define SW_PROF_CHAN_CTXT_CFM_HDL_BIT       (0)
 #define SW_PROF_CHAN_CTXT_CFM_BIT           (0)
 #define SW_PROF_CHAN_CTXT_CFM_SWDONE_BIT    (0)
@@ -107,7 +67,6 @@ enum {
 
 #define REG_SW_SET_PROFILING_CHAN(env, bit)            do {} while (0)
 #define REG_SW_CLEAR_PROFILING_CHAN(env, bit)          do {} while (0)
-#endif
 
 #ifdef CONFIG_RWNX_SW_PROFILING
 /* Macros for SW PRofiling registers access */

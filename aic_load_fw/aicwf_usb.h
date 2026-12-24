@@ -103,11 +103,6 @@ enum {
 };
 
 
-#if 0
-#define FW_NAME2                    FW_BASE_NAME".bin"
-#define FW_PATCH_BIN_NAME           FW_PATCH_BASE_NAME".bin"
-#define FW_ADID_BIN_NAME            FW_ADID_BASE_NAME".bin"
-#endif
 
 typedef enum {
     USB_TYPE_DATA         = 0X00,

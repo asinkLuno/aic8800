@@ -16,18 +16,6 @@
 #include <linux/version.h>
 #include <net/cfg80211.h>
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 15, 0)
-#define REG_RULE_EXT(start, end, bw, gain, eirp, dfs_cac, reg_flags)           \
-	{                                                                          \
-		.freq_range.start_freq_khz = MHZ_TO_KHZ(start),                        \
-		.freq_range.end_freq_khz = MHZ_TO_KHZ(end),                            \
-		.freq_range.max_bandwidth_khz = MHZ_TO_KHZ(bw),                        \
-		.power_rule.max_antenna_gain = DBI_TO_MBI(gain),                       \
-		.power_rule.max_eirp = DBM_TO_MBM(eirp),                               \
-		.flags = reg_flags,                                                    \
-	}
-#define NL80211_RRF_AUTO_BW 0
-#endif
 
 
 static const struct ieee80211_regdomain regdom_00 = {
@@ -41,27 +29,6 @@ static const struct ieee80211_regdomain regdom_00 = {
 	}
 };
 
-#if 0
-static const struct ieee80211_regdomain regdom_00 = {
-	.n_reg_rules = 8,
-	.alpha2 = "00",
-	.reg_rules = {
-		REG_RULE_EXT(2402, 2472, 40, 0, 20, 0, 0),
-		// 12 - 13
-		REG_RULE_EXT(2457, 2482, 20, 0, 20, 0, NL80211_RRF_AUTO_BW | NL80211_RRF_NO_IR | 0),
-		// 14
-		REG_RULE_EXT(2474, 2494, 20, 0, 20, 0, NL80211_RRF_NO_IR | NL80211_RRF_NO_OFDM | 0),
-		// 36 - 48
-		REG_RULE_EXT(5170, 5250, 80, 0, 20, 0, NL80211_RRF_AUTO_BW | NL80211_RRF_NO_IR | 0),
-		// 52 - 64
-		REG_RULE_EXT(5250, 5330, 80, 0, 20, 0, NL80211_RRF_AUTO_BW | NL80211_RRF_NO_IR | NL80211_RRF_DFS | 0),
-		// 100 - 144
-		REG_RULE_EXT(5490, 5730, 160, 0, 20, 0, NL80211_RRF_NO_IR | NL80211_RRF_DFS | 0),
-		//149 - 165
-		REG_RULE_EXT(5735, 5835, 80, 0, 20, 0, NL80211_RRF_NO_IR | 0),
-		REG_RULE_EXT(57240, 63720, 2160, 0, 0, 0, 0),
-	}};
-#endif
 
 static const struct ieee80211_regdomain regdom_AD = {
 	.alpha2 = "AD",

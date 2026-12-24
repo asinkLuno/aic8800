@@ -136,11 +136,7 @@ static inline u8_l get_chan_flags(uint32_t flags)
 {
     u8_l chan_flags = 0;
 #ifdef CONFIG_RADAR_OR_IR_DETECT
-    #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 14, 0)
-    if (flags & IEEE80211_CHAN_PASSIVE_SCAN)
-    #else
     if (flags & IEEE80211_CHAN_NO_IR)
-    #endif
         chan_flags |= CHAN_NO_IR;
     if (flags & IEEE80211_CHAN_RADAR)
         chan_flags |= CHAN_RADAR;
@@ -237,81 +233,6 @@ void rwnx_free_cmd_array(void){
 }
 
 
-#if 0
-int rwnx_init_msg_array(void){
-
-	printk("%s enter\r\n", __func__);
-	spin_lock_init(&msg_array_lock);
-
-	for(msg_array_index = 0; msg_array_index < RWNX_MSG_ARRAY_SIZE; msg_array_index++){
-		printk("%s msg_queue[%d]:%p \r\n", __func__, msg_array_index, &msg_array[msg_array_index]);
-	}
-	printk("%s exit\r\n", __func__);
-
-	return 0;
-
-}
-
-
-void rwnx_free_msg_array(void){
-
-	printk("%s enter\r\n", __func__);
-#if 1
-	for(msg_array_index = 0; msg_array_index < RWNX_MSG_ARRAY_SIZE; msg_array_index++){
-		msg_array[msg_array_index].param_len = 0;
-	}
-#endif
-	printk("%s exit\r\n", __func__);
-}
-
-struct lmac_msg *rwnx_msg_malloc_(void){
-	struct lmac_msg *msg = NULL;
-
-
-	spin_lock(&msg_array_lock);
-	printk("%s enter\r\n", __func__);
-	for(msg_array_index = 0; msg_array_index < RWNX_MSG_ARRAY_SIZE; msg_array_index++){
-		if(msg_array[msg_array_index].param_len== 0){
-			printk("%s get msg_array[%d]:%p \r\n", __func__, msg_array_index, &msg_array[msg_array_index]);
-			msg = &msg_array[msg_array_index];
-			break;
-		}else{
-			printk("%s msg_array[%d] in used param_len= %d \r\n",
-				__func__,
-				msg_array_index,
-				msg_array[msg_array_index].param_len);
-		}
-	}
-
-	if(!msg){
-		printk("%s array is empty...\r\n", __func__);
-	}
-	spin_unlock(&msg_array_lock);
-
-	return msg;
-}
-
-void rwnx_msg_free_(struct lmac_msg *msg){
-
-	spin_lock(&msg_array_lock);
-	printk("%s enter \r\n", __func__);
-
-	for(msg_array_index = 0; msg_array_index < RWNX_MSG_ARRAY_SIZE; msg_array_index++){
-		if(msg == &msg_array[msg_array_index]){
-			break;
-		}
-	}
-
-	memset(msg->param, 0, msg->param_len);
-	msg->id = 0;
-	msg->dest_id = 0;
-	msg->src_id = 0;
-	msg->param_len = 0;
-
-	printk("%s msg_array[%d]:%p \r\n", __func__, msg_array_index, msg);
-	spin_unlock(&msg_array_lock);
-}
-#endif
 
 
 /**
@@ -412,28 +333,6 @@ static int rwnx_send_msg(struct rwnx_hw *rwnx_hw, const void *msg_params,
 
     msg = container_of((void *)msg_params, struct lmac_msg, param);
 
-    #if 0
-    if (!test_bit(RWNX_DEV_STARTED, &rwnx_hw->drv_flags) &&
-        reqid != DBG_MEM_READ_CFM && reqid != DBG_MEM_WRITE_CFM &&
-        reqid != DBG_MEM_BLOCK_WRITE_CFM && reqid != DBG_START_APP_CFM &&
-        reqid != MM_SET_RF_CALIB_CFM && reqid != MM_SET_RF_CONFIG_CFM &&
-        reqid != MM_RESET_CFM && reqid != MM_VERSION_CFM &&
-        reqid != MM_START_CFM && reqid != MM_SET_IDLE_CFM &&
-        reqid != ME_CONFIG_CFM && reqid != MM_SET_PS_MODE_CFM &&
-        reqid != ME_CHAN_CONFIG_CFM) {
-        printk(KERN_CRIT "%s: bypassing (RWNX_DEV_RESTARTING set) 0x%02x\n",
-               __func__, reqid);
-        kfree(msg);
-        return -EBUSY;
-    }
-    #endif
-#if 0
-    else if (!rwnx_hw->ipc_env) {
-        printk(KERN_CRIT "%s: bypassing (restart must have failed)\n", __func__);
-        kfree(msg);
-        return -EBUSY;
-    }
-#endif
 
     //nonblock = is_non_blocking_msg(msg->id);
     nonblock = 0;//AIDEN
@@ -447,31 +346,6 @@ static int rwnx_send_msg(struct rwnx_hw *rwnx_hw, const void *msg_params,
         cmd->flags = RWNX_CMD_FLAG_NONBLOCK;
     if (reqcfm)
         cmd->flags |= RWNX_CMD_FLAG_REQ_CFM;
-#if 0
-    if(cfm != NULL) {
-        do {
-            if(rwnx_hw->cmd_mgr->state == RWNX_CMD_MGR_STATE_CRASHED)
-		break;
-            spin_lock_bh(&rwnx_hw->cmd_mgr->lock);
-            empty = list_empty(&rwnx_hw->cmd_mgr->cmds);
-            spin_unlock_bh(&rwnx_hw->cmd_mgr->lock);
-            if(!empty) {
-		if(in_softirq()) {
-			#ifdef CONFIG_RWNX_DBG
-				AICWFDBG(LOGDEBUG, "in_softirq:check cmdqueue empty\n");
-			#endif
-			mdelay(10);
-		}
-		else {
-			#ifdef CONFIG_RWNX_DBG
-				AICWFDBG(LOGDEBUG, "check cmdqueue empty\n");
-			#endif
-			msleep(50);
-		}
-             }
-	} while(!empty);//wait for cmd queue empty
-    }
-#endif
     if(reqcfm) {
         cmd->flags &= ~RWNX_CMD_FLAG_WAIT_ACK; // we don't need ack any more
         ret = rwnx_hw->cmd_mgr->queue(rwnx_hw->cmd_mgr, cmd);
@@ -838,37 +712,6 @@ int rwnx_send_bcn_change(struct rwnx_hw *rwnx_hw, u8 vif_idx, u32 bcn_addr,
     return rwnx_send_msg(rwnx_hw, req, 1, MM_BCN_CHANGE_CFM, NULL);
 }
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0)
-static inline void cfg80211_chandef_create(struct cfg80211_chan_def *chandef,
-                             struct ieee80211_channel *chan,
-                             enum nl80211_channel_type chan_type)
-{
-        if (WARN_ON(!chan))
-                return;
-        chandef->chan = chan;
-        chandef->center_freq2 = 0;
-        switch (chan_type) {
-        case NL80211_CHAN_NO_HT:
-                chandef->width = NL80211_CHAN_WIDTH_20_NOHT;
-                chandef->center_freq1 = chan->center_freq;
-                break;
-        case NL80211_CHAN_HT20:
-                chandef->width = NL80211_CHAN_WIDTH_20;
-                chandef->center_freq1 = chan->center_freq;
-                break;
-        case NL80211_CHAN_HT40PLUS:
-                chandef->width = NL80211_CHAN_WIDTH_40;
-                chandef->center_freq1 = chan->center_freq + 10;
-                break;
-        case NL80211_CHAN_HT40MINUS:
-                chandef->width = NL80211_CHAN_WIDTH_40;
-                chandef->center_freq1 = chan->center_freq - 10;
-                break;
-        default:
-                WARN_ON(1);
-        }
-}
-#endif
 
 int rwnx_send_roc(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vif,
                   struct ieee80211_channel *chan, unsigned  int duration,
@@ -1161,9 +1004,6 @@ int rwnx_rf_write_file(void *buf, int buf_len)
     char *path = NULL;
     struct file *fp = NULL;
     loff_t pos = 0;
-#if LINUX_VERSION_CODE <= KERNEL_VERSION(5, 10, 0)
-	mm_segment_t fs;
-#endif
 	
 	AICWFDBG(LOGINFO, "%s\n", __func__);
     path = __getname();
@@ -1183,20 +1023,9 @@ int rwnx_rf_write_file(void *buf, int buf_len)
 	  return -2;
 	}
 
-#if LINUX_VERSION_CODE <= KERNEL_VERSION(5, 10, 0)
-	fs = get_fs();
-	set_fs(KERNEL_DS);
-#endif
 	  
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0)
 	sum = kernel_write(fp, buf, buf_len, &pos);
-#else LINUX_VERSION_CODE >= KERNEL_VERSION(3, 9, 0)
-	sum = kernel_write(fp, (char *)buf, buf_len, pos);
-#endif
 	  
-#if LINUX_VERSION_CODE <= KERNEL_VERSION(5, 10, 0)
-	set_fs(fs);
-#endif
 
 	__putname(path);
     filp_close(fp, NULL);
@@ -1338,11 +1167,7 @@ int rwnx_send_rf_calib_req(struct rwnx_hw *rwnx_hw, struct mm_set_rf_calib_cfm *
 				return -4;
 			}
 
-		#if LINUX_VERSION_CODE > KERNEL_VERSION(4, 13, 16)
 			rdlen = kernel_read(fp, buffer, size, &fp->f_pos);
-		#else
-			rdlen = kernel_read(fp, fp->f_pos, buffer, size);
-		#endif
 			//rwnx_data_dump("cal_res.res_data",buffer,size);
 			
 			if (size != rdlen) 
@@ -1513,29 +1338,6 @@ int rwnx_send_get_sta_info_req(struct rwnx_hw *rwnx_hw, u8_l sta_idx, struct mm_
 };
 
 
-#if 0
-int rwnx_send_get_sta_txinfo_req(struct rwnx_hw *rwnx_hw, u8_l sta_idx, struct mm_get_sta_txinfo_cfm *cfm)
-{
-    struct mm_get_sta_txinfo_req *get_txinfo_req;
-    int error;
-
-
-    /* Build the MM_GET_STA_TXINFO_REQ message */
-    get_txinfo_req = rwnx_msg_zalloc(MM_GET_STA_TXINFO_REQ, TASK_MM, DRV_TASK_ID,
-                                  sizeof(struct mm_get_sta_txinfo_req));
-
-    if (!get_txinfo_req) {
-        return -ENOMEM;
-    }
-
-    get_txinfo_req->sta_idx = 1;
-
-    /* Send the MM_GET_STA_TXINFO_REQ  message to UMAC FW */
-    error = rwnx_send_msg(rwnx_hw, get_txinfo_req, 1, MM_GET_STA_TXINFO_CFM, cfm);
-
-    return (error);
-}
-#endif
 
 int rwnx_send_set_stack_start_req(struct rwnx_hw *rwnx_hw, u8_l on, u8_l efuse_valid, u8_l set_vendor_info,
 					u8_l fwtrace_redir_en, struct mm_set_stack_start_cfm *cfm)
@@ -2937,10 +2739,6 @@ int rwnx_send_set_filter(struct rwnx_hw *rwnx_hw, uint32_t filter)
         return -ENOMEM;
 
     /* Set parameters for the MM_SET_FILTER_REQ message */
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 2, 0)
-    if (filter & FIF_PROMISC_IN_BSS)
-        rx_filter |= NXMAC_ACCEPT_UNICAST_BIT;
-#endif
     if (filter & FIF_ALLMULTI)
         rx_filter |= NXMAC_ACCEPT_MULTICAST_BIT;
 
@@ -3015,13 +2813,7 @@ int rwnx_send_me_config_req(struct rwnx_hw *rwnx_hw)
 	struct ieee80211_sta_vht_cap *vht_cap;
     #endif
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
     struct ieee80211_sta_he_cap const *he_cap;
-#else
-    #ifdef CONFIG_HE_FOR_OLD_KERNEL
-    struct ieee80211_sta_he_cap const *he_cap;
-    #endif
-#endif
     //uint8_t *ht_mcs = (uint8_t *)&ht_cap->mcs;
     uint8_t *ht_mcs;
     int i;
@@ -3077,10 +2869,8 @@ int rwnx_send_me_config_req(struct rwnx_hw *rwnx_hw)
     #endif
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0) || defined(CONFIG_HE_FOR_OLD_KERNEL)
-    #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
     if (wiphy->bands[NL80211_BAND_2GHZ]->iftype_data != NULL) {
         he_cap = &wiphy->bands[NL80211_BAND_2GHZ]->iftype_data->he_cap;
-    #endif
     #if defined(CONFIG_HE_FOR_OLD_KERNEL)
     if (1) {
         he_cap = &rwnx_he_capa.he_cap;
@@ -3123,16 +2913,6 @@ int rwnx_send_me_config_req(struct rwnx_hw *rwnx_hw)
 		req->phy_bw_max = PHY_CHNL_BW_20;
 	}
 
-#if 0
-	if(!rwnx_hw->he_flag){
-		req->he_supp = false;
-		req->he_ul_on = false;
-	}
-
-    wiphy_info(wiphy, "HT supp %d, VHT supp %d, HE supp %d\n", req->ht_supp,
-                                                               req->vht_supp,
-                                                               req->he_supp);
-#endif
 
 	AICWFDBG(LOGINFO, "HT supp %d, VHT supp %d, HE supp %d\n", req->ht_supp,
                                                                req->vht_supp,
@@ -3255,12 +3035,6 @@ int rwnx_send_me_set_control_port_req(struct rwnx_hw *rwnx_hw, bool opened, u8 s
     return rwnx_send_msg(rwnx_hw, req, 1, ME_SET_CONTROL_PORT_CFM, NULL);
 }
 
-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0) && LINUX_VERSION_CODE < KERNEL_VERSION(4, 20, 0))
-struct ieee80211_he_cap_elem_4_19 {
-	u8 mac_cap_info[6];
-	u8 phy_cap_info[11];
-} __packed;
-#endif
 int rwnx_send_me_sta_add(struct rwnx_hw *rwnx_hw, struct station_parameters *params,
                          const u8 *mac, u8 inst_nbr, struct me_sta_add_cfm *cfm)
 {
@@ -3349,13 +3123,8 @@ int rwnx_send_me_sta_add(struct rwnx_hw *rwnx_hw, struct station_parameters *par
 
 	AICWFDBG(LOGDEBUG,"rx map %x  rx high %x tx map %x tx high %x \n",req->vht_cap.rx_mcs_map,req->vht_cap.rx_highest,req->vht_cap.tx_mcs_map,req->vht_cap.tx_highest);
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
 	if (link_sta_params->he_capa) {
-	#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 20, 0)
-		const struct ieee80211_he_cap_elem_4_19 *he_capa = (const struct ieee80211_he_cap_elem_4_19 *) link_sta_params->he_capa;
-	#else
 		const struct ieee80211_he_cap_elem *he_capa = link_sta_params->he_capa;
-	#endif
         struct ieee80211_he_mcs_nss_supp *mcs_nss_supp =
                                 (struct ieee80211_he_mcs_nss_supp *)(he_capa + 1);
 
@@ -3373,28 +3142,6 @@ int rwnx_send_me_sta_add(struct rwnx_hw *rwnx_hw, struct station_parameters *par
         req->he_cap.mcs_supp.rx_mcs_80p80 = mcs_nss_supp->rx_mcs_80p80;
         req->he_cap.mcs_supp.tx_mcs_80p80 = mcs_nss_supp->tx_mcs_80p80;
     }
-#else
-	#ifdef CONFIG_HE_FOR_OLD_KERNEL
-	if (sta->he) {
-		const struct ieee80211_he_cap_elem *he_capa = &rwnx_he_capa.he_cap.he_cap_elem;
-		struct ieee80211_he_mcs_nss_supp *mcs_nss_supp =
-								(struct ieee80211_he_mcs_nss_supp *)(he_capa + 1);
-		req->flags |= STA_HE_CAPA;
-		for (i = 0; i < ARRAY_SIZE(he_capa->mac_cap_info); i++) {
-			req->he_cap.mac_cap_info[i] = sta->he_cap_elem.mac_cap_info[i];//he_capa->mac_cap_info[i];
-		}
-		for (i = 0; i < ARRAY_SIZE(he_capa->phy_cap_info); i++) {
-			req->he_cap.phy_cap_info[i] = sta->he_cap_elem.phy_cap_info[i];//he_capa->phy_cap_info[i];
-		}
-		req->he_cap.mcs_supp.rx_mcs_80 = sta->he_mcs_nss_supp.rx_mcs_80;//mcs_nss_supp->rx_mcs_80;
-		req->he_cap.mcs_supp.tx_mcs_80 = sta->he_mcs_nss_supp.tx_mcs_80;//mcs_nss_supp->tx_mcs_80;
-		req->he_cap.mcs_supp.rx_mcs_160 = mcs_nss_supp->rx_mcs_160;
-		req->he_cap.mcs_supp.tx_mcs_160 = mcs_nss_supp->tx_mcs_160;
-		req->he_cap.mcs_supp.rx_mcs_80p80 = mcs_nss_supp->rx_mcs_80p80;
-		req->he_cap.mcs_supp.tx_mcs_80p80 = mcs_nss_supp->tx_mcs_80p80;
-    }
-	#endif
-#endif
 
 	AICWFDBG(LOGDEBUG,"rwnx sta add he mcs/nss rx mcs 80 0x%04x \n",le16_to_cpu(req->he_cap.mcs_supp.rx_mcs_80));
 	AICWFDBG(LOGDEBUG,"rwnx sta add he mcs/nss tx mcs 80 0x%04x \n",le16_to_cpu(req->he_cap.mcs_supp.tx_mcs_80));
@@ -3405,12 +3152,10 @@ int rwnx_send_me_sta_add(struct rwnx_hw *rwnx_hw, struct station_parameters *par
     if (params->sta_flags_set & BIT(NL80211_STA_FLAG_MFP))
         req->flags |= STA_MFP_CAPA;
 
-    #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)
     if (link_sta_params->opmode_notif_used) {
 		req->opmode = link_sta_params->opmode_notif_used;
         req->flags |= STA_OPMOD_NOTIF;
     }
-    #endif
 
     req->aid = cpu_to_le16(params->aid);
     req->uapsd_queues = params->uapsd_queues;
@@ -3420,11 +3165,9 @@ int rwnx_send_me_sta_add(struct rwnx_hw *rwnx_hw, struct station_parameters *par
     if (params->sta_flags_set & BIT(NL80211_STA_FLAG_TDLS_PEER)) {
         //struct rwnx_vif *rwnx_vif = rwnx_hw->vif_table[inst_nbr];
         req->tdls_sta = true;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 9, 0)
         if ((params->ext_capab[3] & WLAN_EXT_CAPA4_TDLS_CHAN_SWITCH) &&
             !rwnx_vif->tdls_chsw_prohibited)
             req->tdls_chsw_allowed = true;
-#endif
         if (rwnx_vif->tdls_status == TDLS_SETUP_RSP_TX)
             req->tdls_sta_initiator = true;
     }
@@ -3798,15 +3541,7 @@ int rwnx_send_apm_start_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vif,
     req->basic_rates.length = rate_len;
 #undef IS_BASIC_RATE
 
-    #if 0
-    // Sync buffer for FW
-    if ((error = rwnx_ipc_elem_var_allocs(rwnx_hw, elem, bcn->len,
-                                          DMA_TO_DEVICE, buf, NULL, NULL))) {
-        return error;
-    }
-    #else
     rwnx_send_bcn(rwnx_hw, buf, vif->vif_index, bcn->len);
-    #endif
 
     /* Set parameters for the APM_START_REQ message */
     req->vif_idx = vif->vif_index;
@@ -3814,10 +3549,8 @@ int rwnx_send_apm_start_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vif,
     req->bcn_len = bcn->len;
     req->tim_oft = bcn->head_len;
     req->tim_len = bcn->tim_len;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0)
     req->chan.band = settings->chandef.chan->band;
     req->chan.freq = settings->chandef.chan->center_freq;
-#endif
 
 #ifdef CONFIG_RADAR_OR_IR_DETECT
 	req->chan.flags = get_chan_flags(settings->chandef.chan->flags);
@@ -3826,19 +3559,10 @@ int rwnx_send_apm_start_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vif,
 #endif
 	printk("chan.flags %u \n",req->chan.flags);
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 8, 0)
     req->chan.tx_power = chan_to_fw_pwr(settings->chandef.chan->max_power);
     req->center_freq1 = settings->chandef.center_freq1;
     req->center_freq2 = settings->chandef.center_freq2;
     req->ch_width = bw2chnl[settings->chandef.width];
-#endif
-#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 6, 0)
-    req->chan.band = rwnx_hw->ap_chan.band;
-    req->chan.freq = rwnx_hw->ap_chan.prim20_freq;
-    req->center_freq1 = rwnx_hw->ap_chan.center1_freq;
-    req->center_freq2 = rwnx_hw->ap_chan.center2_freq;
-    req->chan.tx_power = rwnx_hw->ap_chan.tx_power;
-#endif
     req->bcn_int = settings->beacon_interval;
     if (settings->crypto.control_port)
         flags |= CONTROL_PORT_HOST;
@@ -3886,17 +3610,6 @@ int rwnx_send_apm_stop_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vif)
 #ifdef CONFIG_SET_VENDOR_EXTENSION_IE
 u8_l vendor_extension_data[256];
 u8_l vendor_extension_len = 0;
-#if 0
-u8_l vendor_extension_data[]={
-	0x10,0x49,0x00,0x17,0x00,0x01,0x37,0x10,
-	0x06,0x00,0x10,0xc5,0xc9,0x91,0xeb,0x1f,
-	0xce,0x4d,0x00,0xa1,0x2a,0xdf,0xa1,0xe9,
-	0xc3,0x44,0xe6,0x10,0x49,0x00,0x21,0x00,
-	0x01,0x37,0x20,0x01,0x00,0x01,0x05,0x20,
-	0x02,0x00,0x04,0x43,0x56,0x54,0x45,0x20,
-	0x05,0x00,0x0d,0x31,0x39,0x32,0x2e,0x31,
-	0x36,0x38,0x2e,0x31,0x35,0x34,0x2e,0x31};
-#endif
 
 void rwnx_insert_vendor_extension_data(struct scanu_vendor_ie_req *ie_req){
 	u8_l temp_ie[256];
@@ -4021,17 +3734,7 @@ int rwnx_send_scanu_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
         }
     }
 
-#if 1
     if (param->ie) {
-        #if 0
-        if (rwnx_ipc_elem_var_allocs(rwnx_hw, &rwnx_hw->scan_ie,
-                                     param->ie_len, DMA_TO_DEVICE,
-                                     NULL, param->ie, NULL))
-            goto error;
-
-        req->add_ie_len = param->ie_len;
-        req->add_ies = rwnx_hw->scan_ie.dma_addr;
-        #else
         ie_req = rwnx_msg_zalloc(SCANU_VENDOR_IE_REQ, TASK_SCANU, DRV_TASK_ID,
                               sizeof(struct scanu_vendor_ie_req));
         if (!ie_req)
@@ -4048,16 +3751,11 @@ int rwnx_send_scanu_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
 
         if ((err = rwnx_send_msg(rwnx_hw, ie_req, 1, SCANU_VENDOR_IE_CFM, NULL)))
             goto error;
-        #endif
         }
     else {
         req->add_ie_len = 0;
         req->add_ies = 0;
     }
-#else
-        req->add_ie_len = 0;
-        req->add_ies = 0;
-#endif
 
     for (i = 0; i < req->chan_cnt; i++) {
         struct ieee80211_channel *chan = param->channels[i];
@@ -4173,23 +3871,17 @@ int rwnx_send_mesh_start_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vif,
     }
 
     req->vif_index = vif->vif_index;
- #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 9, 0)
     req->bcn_int = setup->beacon_interval;
     req->dtim_period = setup->dtim_period;
-#endif
     req->mesh_id_len = setup->mesh_id_len;
 
     for (i = 0; i < setup->mesh_id_len; i++) {
         req->mesh_id[i] = *(setup->mesh_id + i);
     }
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 10, 0)
     req->user_mpm = setup->user_mpm;
-#endif
     req->is_auth = setup->is_authenticated;
-    #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 11, 0)
     req->auth_id = setup->auth_id;
-    #endif
     req->ie_len = setup->ie_len;
 
     if (setup->ie_len) {
@@ -4221,30 +3913,24 @@ int rwnx_send_mesh_start_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vif,
          * of 1Mbps, and multiplied by 2 so that 5.5 becomes 11 */
         rate = (rate << 1) / 10;
 
-        #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 11, 0) // TODO: check basic rates
         if (setup->basic_rates & CO_BIT(i)) {
             rate |= 0x80;
         }
-        #endif
 
         req->basic_rates.array[i] = (u8)rate;
         req->basic_rates.length++;
     }
 
     /* Provide channel information */
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 9, 0)
     req->chan.band = setup->chandef.chan->band;
     req->chan.freq = setup->chandef.chan->center_freq;
-#endif
 
     req->chan.flags = 0;
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 9, 0)
     req->chan.tx_power = chan_to_fw_pwr(setup->chandef.chan->max_power);
     req->center_freq1 = setup->chandef.center_freq1;
     req->center_freq2 = setup->chandef.center_freq2;
     req->ch_width = bw2chnl[setup->chandef.width];
-#endif
 
     /* Send the MESH_START_REQ message to UMAC FW */
     status = rwnx_send_msg(rwnx_hw, req, 1, MESH_START_CFM, cfm);
@@ -4328,9 +4014,7 @@ int rwnx_send_mesh_update_req(struct rwnx_hw *rwnx_hw, struct rwnx_vif *vif,
     if (supp_mask & CO_BIT(NL80211_MESHCONF_POWER_MODE))
     {
         req->flags |= CO_BIT(MESH_UPDATE_FLAGS_LOCAL_PSM_BIT);
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 9, 0)
         req->local_ps_mode = p_mconf->power_mode;
-#endif
     }
 
     /* Send the MESH_UPDATE_REQ message to UMAC FW */

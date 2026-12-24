@@ -382,324 +382,6 @@ struct ieee80211_regdomain *getRegdomainFromRwnxDB(struct wiphy *wiphy,
  * Do some sanity check
  *
  */
-#if 0
-static int rwnx_check_fw_hw_feature(struct rwnx_hw *rwnx_hw,
-                                    struct wiphy *wiphy)
-{
-    u32_l sys_feat = rwnx_hw->version_cfm.features;
-    u32_l mac_feat = rwnx_hw->version_cfm.version_machw_1;
-    u32_l phy_feat = rwnx_hw->version_cfm.version_phy_1;
-    u32_l phy_vers = rwnx_hw->version_cfm.version_phy_2;
-    u16_l max_sta_nb = rwnx_hw->version_cfm.max_sta_nb;
-    u8_l max_vif_nb = rwnx_hw->version_cfm.max_vif_nb;
-    int bw, res = 0;
-    int amsdu_rx;
-
-    if (!rwnx_hw->mod_params->custregd)
-        rwnx_hw->mod_params->custchan = false;
-
-    if (rwnx_hw->mod_params->custchan) {
-        rwnx_hw->mod_params->mesh = false;
-        rwnx_hw->mod_params->tdls = false;
-    }
-
-#ifdef CONFIG_RWNX_FULLMAC
-
-    if (!(sys_feat & BIT(MM_FEAT_UMAC_BIT))) {
-        wiphy_err(wiphy,
-                  "Loading softmac firmware with fullmac driver\n");
-        res = -1;
-    }
-
-    if (!(sys_feat & BIT(MM_FEAT_ANT_DIV_BIT))) {
-        rwnx_hw->mod_params->ant_div = false;
-    }
-
-#endif /* CONFIG_RWNX_FULLMAC */
-
-    if (!(sys_feat & BIT(MM_FEAT_VHT_BIT))) {
-        rwnx_hw->mod_params->vht_on = false;
-    }
-
-    // Check if HE is supported
-    if (!(sys_feat & BIT(MM_FEAT_HE_BIT))) {
-        rwnx_hw->mod_params->he_on = false;
-        rwnx_hw->mod_params->he_ul_on = false;
-    }
-
-    if (!(sys_feat & BIT(MM_FEAT_PS_BIT))) {
-        rwnx_hw->mod_params->ps_on = false;
-    }
-
-    /* AMSDU (non)support implies different shared structure definition
-       so insure that fw and drv have consistent compilation option */
-    if (sys_feat & BIT(MM_FEAT_AMSDU_BIT)) {
-#ifndef CONFIG_RWNX_SPLIT_TX_BUF
-        wiphy_err(wiphy,
-                  "AMSDU enabled in firmware but support not compiled in driver\n");
-        res = -1;
-#else
-        if (rwnx_hw->mod_params->amsdu_maxnb > NX_TX_PAYLOAD_MAX)
-            rwnx_hw->mod_params->amsdu_maxnb = NX_TX_PAYLOAD_MAX;
-#endif /* CONFIG_RWNX_SPLIT_TX_BUF */
-    } else {
-#ifdef CONFIG_RWNX_SPLIT_TX_BUF
-        wiphy_err(wiphy,
-                  "AMSDU disabled in firmware but support compiled in driver\n");
-        res = -1;
-#endif /* CONFIG_RWNX_SPLIT_TX_BUF */
-    }
-
-    if (!(sys_feat & BIT(MM_FEAT_UAPSD_BIT))) {
-        rwnx_hw->mod_params->uapsd_timeout = 0;
-    }
-
-    if (!(sys_feat & BIT(MM_FEAT_BFMEE_BIT))) {
-        rwnx_hw->mod_params->bfmee = false;
-    }
-
-    if ((sys_feat & BIT(MM_FEAT_BFMER_BIT))) {
-#ifndef CONFIG_RWNX_BFMER
-        wiphy_err(wiphy,
-                  "BFMER enabled in firmware but support not compiled in driver\n");
-        res = -1;
-#endif /* CONFIG_RWNX_BFMER */
-        // Check PHY and MAC HW BFMER support and update parameter accordingly
-        if (!(phy_feat & MDM_BFMER_BIT) || !(mac_feat & NXMAC_BFMER_BIT)) {
-            rwnx_hw->mod_params->bfmer = false;
-            // Disable the feature in the bitfield so that it won't be displayed
-            sys_feat &= ~BIT(MM_FEAT_BFMER_BIT);
-        }
-    } else {
-#ifdef CONFIG_RWNX_BFMER
-        wiphy_err(wiphy,
-                  "BFMER disabled in firmware but support compiled in driver\n");
-        res = -1;
-#else
-        rwnx_hw->mod_params->bfmer = false;
-#endif /* CONFIG_RWNX_BFMER */
-    }
-
-    if (!(sys_feat & BIT(MM_FEAT_MESH_BIT))) {
-        rwnx_hw->mod_params->mesh = false;
-    }
-
-    if (!(sys_feat & BIT(MM_FEAT_TDLS_BIT))) {
-        rwnx_hw->mod_params->tdls = false;
-    }
-
-    if (!(sys_feat & BIT(MM_FEAT_UF_BIT))) {
-        rwnx_hw->mod_params->uf = false;
-    }
-
-#ifdef CONFIG_RWNX_FULLMAC
-    if ((sys_feat & BIT(MM_FEAT_MON_DATA_BIT))) {
-#ifndef CONFIG_RWNX_MON_DATA
-        wiphy_err(wiphy,
-                  "Monitor+Data interface support (MON_DATA) is enabled in firmware but support not compiled in driver\n");
-        res = -1;
-#endif /* CONFIG_RWNX_MON_DATA */
-    } else {
-#ifdef CONFIG_RWNX_MON_DATA
-        wiphy_err(wiphy,
-                  "Monitor+Data interface support (MON_DATA) disabled in firmware but support compiled in driver\n");
-        res = -1;
-#endif /* CONFIG_RWNX_MON_DATA */
-    }
-#endif
-
-    // Check supported AMSDU RX size
-    amsdu_rx = (sys_feat >> MM_AMSDU_MAX_SIZE_BIT0) & 0x03;
-    if (amsdu_rx < rwnx_hw->mod_params->amsdu_rx_max) {
-        rwnx_hw->mod_params->amsdu_rx_max = amsdu_rx;
-    }
-
-    // Check supported BW
-    bw = (phy_feat & MDM_CHBW_MASK) >> MDM_CHBW_LSB;
-    // Check if 80MHz BW is supported
-    if (bw < 2) {
-        rwnx_hw->mod_params->use_80 = false;
-    }
-    // Check if 40MHz BW is supported
-    if (bw < 1)
-        rwnx_hw->mod_params->use_2040 = false;
-
-    // 80MHz BW shall be disabled if 40MHz is not enabled
-    if (!rwnx_hw->mod_params->use_2040)
-        rwnx_hw->mod_params->use_80 = false;
-
-    // Check if HT is supposed to be supported. If not, disable VHT/HE too
-    if (!rwnx_hw->mod_params->ht_on)
-    {
-        rwnx_hw->mod_params->vht_on = false;
-        rwnx_hw->mod_params->he_on = false;
-        rwnx_hw->mod_params->he_ul_on = false;
-        rwnx_hw->mod_params->use_80 = false;
-        rwnx_hw->mod_params->use_2040 = false;
-    }
-
-    // LDPC is mandatory for HE40 and above, so if LDPC is not supported, then disable
-    // HE to use HT/VHT only
-    if (rwnx_hw->mod_params->use_2040 && !rwnx_hw->mod_params->ldpc_on)
-    {
-        rwnx_hw->mod_params->he_on = false;
-        rwnx_hw->mod_params->he_ul_on = false;
-    }
-
-    // HT greenfield is not supported in modem >= 3.0
-    if (__MDM_MAJOR_VERSION(phy_vers) > 0) {
-        rwnx_hw->mod_params->gf_rx_on = false;
-    }
-
-    if (!(sys_feat & BIT(MM_FEAT_MU_MIMO_RX_BIT)) ||
-        !rwnx_hw->mod_params->bfmee) {
-        rwnx_hw->mod_params->murx = false;
-    }
-
-    if ((sys_feat & BIT(MM_FEAT_MU_MIMO_TX_BIT))) {
-#ifndef CONFIG_RWNX_MUMIMO_TX
-        wiphy_err(wiphy,
-                  "MU-MIMO TX enabled in firmware but support not compiled in driver\n");
-        res = -1;
-#endif /* CONFIG_RWNX_MUMIMO_TX */
-        if (!rwnx_hw->mod_params->bfmer)
-            rwnx_hw->mod_params->mutx = false;
-        // Check PHY and MAC HW MU-MIMO TX support and update parameter accordingly
-        else if (!(phy_feat & MDM_MUMIMOTX_BIT) || !(mac_feat & NXMAC_MU_MIMO_TX_BIT)) {
-                rwnx_hw->mod_params->mutx = false;
-                // Disable the feature in the bitfield so that it won't be displayed
-                sys_feat &= ~BIT(MM_FEAT_MU_MIMO_TX_BIT);
-        }
-    } else {
-#ifdef CONFIG_RWNX_MUMIMO_TX
-        wiphy_err(wiphy,
-                  "MU-MIMO TX disabled in firmware but support compiled in driver\n");
-        res = -1;
-#else
-        rwnx_hw->mod_params->mutx = false;
-#endif /* CONFIG_RWNX_MUMIMO_TX */
-    }
-
-    if (sys_feat & BIT(MM_FEAT_WAPI_BIT)) {
-        rwnx_enable_wapi(rwnx_hw);
-    }
-
-#ifdef CONFIG_RWNX_FULLMAC
-    if (sys_feat & BIT(MM_FEAT_MFP_BIT)) {
-        rwnx_enable_mfp(rwnx_hw);
-    }
-#endif
-
-#ifdef CONFIG_RWNX_FULLMAC
-#define QUEUE_NAME "Broadcast/Multicast queue "
-#endif /* CONFIG_RWNX_FULLMAC */
-
-    if (sys_feat & BIT(MM_FEAT_BCN_BIT)) {
-#if NX_TXQ_CNT == 4
-        wiphy_err(wiphy, QUEUE_NAME
-                  "enabled in firmware but support not compiled in driver\n");
-        res = -1;
-#endif /* NX_TXQ_CNT == 4 */
-    } else {
-#if NX_TXQ_CNT == 5
-        wiphy_err(wiphy, QUEUE_NAME
-                  "disabled in firmware but support compiled in driver\n");
-        res = -1;
-#endif /* NX_TXQ_CNT == 5 */
-    }
-#undef QUEUE_NAME
-
-#ifdef CONFIG_RWNX_RADAR
-    if (sys_feat & BIT(MM_FEAT_RADAR_BIT)) {
-        /* Enable combination with radar detection */
-        wiphy->n_iface_combinations++;
-    }
-#endif /* CONFIG_RWNX_RADAR */
-
-#ifndef CONFIG_RWNX_SDM
-    switch (__MDM_PHYCFG_FROM_VERS(phy_feat)) {
-        case MDM_PHY_CONFIG_TRIDENT:
-        case MDM_PHY_CONFIG_ELMA:
-            rwnx_hw->mod_params->nss = 1;
-            break;
-        case MDM_PHY_CONFIG_KARST:
-            {
-                int nss_supp = (phy_feat & MDM_NSS_MASK) >> MDM_NSS_LSB;
-                if (rwnx_hw->mod_params->nss > nss_supp)
-                    rwnx_hw->mod_params->nss = nss_supp;
-            }
-            break;
-        default:
-            WARN_ON(1);
-            break;
-    }
-#endif /* CONFIG_RWNX_SDM */
-
-    if (rwnx_hw->mod_params->nss < 1 || rwnx_hw->mod_params->nss > 2)
-        rwnx_hw->mod_params->nss = 1;
-
-    if (rwnx_hw->mod_params->phy_cfg < 0 || rwnx_hw->mod_params->phy_cfg > 5)
-        rwnx_hw->mod_params->phy_cfg = 2;
-
-    if (rwnx_hw->mod_params->mcs_map < 0 || rwnx_hw->mod_params->mcs_map > 2)
-        rwnx_hw->mod_params->mcs_map = 0;
-
-    wiphy_info(wiphy, "PHY features: [NSS=%d][CHBW=%d]%s%s\n",
-               rwnx_hw->mod_params->nss,
-               20 * (1 << ((phy_feat & MDM_CHBW_MASK) >> MDM_CHBW_LSB)),
-               rwnx_hw->mod_params->ldpc_on ? "[LDPC]" : "",
-               rwnx_hw->mod_params->he_on ? "[HE]" : "");
-
-#define PRINT_RWNX_FEAT(feat)                                   \
-    (sys_feat & BIT(MM_FEAT_##feat##_BIT) ? "["#feat"]" : "")
-
-    wiphy_info(wiphy, "FW features: %s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s%s\n",
-               PRINT_RWNX_FEAT(BCN),
-               PRINT_RWNX_FEAT(AUTOBCN),
-               PRINT_RWNX_FEAT(HWSCAN),
-               PRINT_RWNX_FEAT(CMON),
-               PRINT_RWNX_FEAT(MROLE),
-               PRINT_RWNX_FEAT(RADAR),
-               PRINT_RWNX_FEAT(PS),
-               PRINT_RWNX_FEAT(UAPSD),
-               PRINT_RWNX_FEAT(DPSM),
-               PRINT_RWNX_FEAT(AMPDU),
-               PRINT_RWNX_FEAT(AMSDU),
-               PRINT_RWNX_FEAT(CHNL_CTXT),
-               PRINT_RWNX_FEAT(REORD),
-               PRINT_RWNX_FEAT(P2P),
-               PRINT_RWNX_FEAT(P2P_GO),
-               PRINT_RWNX_FEAT(UMAC),
-               PRINT_RWNX_FEAT(VHT),
-               PRINT_RWNX_FEAT(HE),
-               PRINT_RWNX_FEAT(BFMEE),
-               PRINT_RWNX_FEAT(BFMER),
-               PRINT_RWNX_FEAT(WAPI),
-               PRINT_RWNX_FEAT(MFP),
-               PRINT_RWNX_FEAT(MU_MIMO_RX),
-               PRINT_RWNX_FEAT(MU_MIMO_TX),
-               PRINT_RWNX_FEAT(MESH),
-               PRINT_RWNX_FEAT(TDLS),
-               PRINT_RWNX_FEAT(ANT_DIV));
-#undef PRINT_RWNX_FEAT
-
-    if(max_sta_nb != NX_REMOTE_STA_MAX)
-    {
-        wiphy_err(wiphy, "Different number of supported stations between driver and FW (%d != %d)\n",
-                  NX_REMOTE_STA_MAX, max_sta_nb);
-        res = -1;
-    }
-
-    if(max_vif_nb != NX_VIRT_DEV_MAX)
-    {
-        wiphy_err(wiphy, "Different number of supported virtual interfaces between driver and FW (%d != %d)\n",
-                  NX_VIRT_DEV_MAX, max_vif_nb);
-        res = -1;
-    }
-
-    return res;
-}
-#endif
 
 
 static void rwnx_set_vht_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
@@ -732,11 +414,7 @@ static void rwnx_set_vht_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 			rwnx_hw->vht_cap_2G.cap |= IEEE80211_VHT_CAP_RXLDPC;
 		if (rwnx_hw->mod_params->bfmee) {
 			rwnx_hw->vht_cap_2G.cap |= IEEE80211_VHT_CAP_SU_BEAMFORMEE_CAPABLE;
-        #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)
 			rwnx_hw->vht_cap_2G.cap |= 3 << IEEE80211_VHT_CAP_BEAMFORMEE_STS_SHIFT;
-        #else
-			rwnx_hw->vht_cap_2G.cap |= 3 << 13;
-        #endif
 		}
 		if((rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D81X2 ||
 		rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D89X2) &&
@@ -749,11 +427,7 @@ static void rwnx_set_vht_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 		if (rwnx_hw->mod_params->bfmer) {
 			rwnx_hw->vht_cap_2G.cap |= IEEE80211_VHT_CAP_SU_BEAMFORMER_CAPABLE;
 			/* Set number of sounding dimensions */
-        #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)
 			rwnx_hw->vht_cap_2G.cap |= (nss - 1) << IEEE80211_VHT_CAP_SOUNDING_DIMENSIONS_SHIFT;
-        #else
-			rwnx_hw->vht_cap_2G.cap |= (nss - 1) << 16;
-        #endif
 		}
 		if (rwnx_hw->mod_params->murx)
 			rwnx_hw->vht_cap_2G.cap |= IEEE80211_VHT_CAP_MU_BEAMFORMEE_CAPABLE;
@@ -829,11 +503,7 @@ static void rwnx_set_vht_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 	        rwnx_hw->vht_cap_5G.cap |= IEEE80211_VHT_CAP_RXLDPC;
 	    if (rwnx_hw->mod_params->bfmee) {
 	        rwnx_hw->vht_cap_5G.cap |= IEEE80211_VHT_CAP_SU_BEAMFORMEE_CAPABLE;
-	        #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)
 	        rwnx_hw->vht_cap_5G.cap |= 3 << IEEE80211_VHT_CAP_BEAMFORMEE_STS_SHIFT;
-	        #else
-	        rwnx_hw->vht_cap_5G.cap |= 3 << 13;
-	        #endif
 	    }
 		if((rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D81X2 ||
 		rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D89X2) &&
@@ -847,11 +517,7 @@ static void rwnx_set_vht_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 	    if (rwnx_hw->mod_params->bfmer) {
 	        rwnx_hw->vht_cap_5G.cap |= IEEE80211_VHT_CAP_SU_BEAMFORMER_CAPABLE;
 	        /* Set number of sounding dimensions */
-	        #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)
 	        rwnx_hw->vht_cap_5G.cap |= (nss - 1) << IEEE80211_VHT_CAP_SOUNDING_DIMENSIONS_SHIFT;
-	        #else
-	        rwnx_hw->vht_cap_5G.cap |= (nss - 1) << 16;
-	        #endif
 	    }
 	    if (rwnx_hw->mod_params->murx)
 	        rwnx_hw->vht_cap_5G.cap |= IEEE80211_VHT_CAP_MU_BEAMFORMEE_CAPABLE;
@@ -948,11 +614,7 @@ static void rwnx_set_vht_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 			band_2GHz->vht_cap.cap |= IEEE80211_VHT_CAP_RXLDPC;
 		if (rwnx_hw->mod_params->bfmee) {
 			band_2GHz->vht_cap.cap |= IEEE80211_VHT_CAP_SU_BEAMFORMEE_CAPABLE;
-        #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)
 			band_2GHz->vht_cap.cap |= 3 << IEEE80211_VHT_CAP_BEAMFORMEE_STS_SHIFT;
-        #else
-			band_2GHz->vht_cap.cap |= 3 << 13;
-        #endif
 		}
 		if((rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D81X2 ||
 		rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D89X2) &&
@@ -965,11 +627,7 @@ static void rwnx_set_vht_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 		if (rwnx_hw->mod_params->bfmer) {
 			band_2GHz->vht_cap.cap |= IEEE80211_VHT_CAP_SU_BEAMFORMER_CAPABLE;
 			/* Set number of sounding dimensions */
-        #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)
 			band_2GHz->vht_cap.cap |= (nss - 1) << IEEE80211_VHT_CAP_SOUNDING_DIMENSIONS_SHIFT;
-        #else
-			band_2GHz->vht_cap.cap |= (nss - 1) << 16;
-        #endif
 		}
 		if (rwnx_hw->mod_params->murx)
 			band_2GHz->vht_cap.cap |= IEEE80211_VHT_CAP_MU_BEAMFORMEE_CAPABLE;
@@ -1044,11 +702,7 @@ static void rwnx_set_vht_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 	        band_5GHz->vht_cap.cap |= IEEE80211_VHT_CAP_RXLDPC;
 	    if (rwnx_hw->mod_params->bfmee) {
 	        band_5GHz->vht_cap.cap |= IEEE80211_VHT_CAP_SU_BEAMFORMEE_CAPABLE;
-	        #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)
 	        band_5GHz->vht_cap.cap |= 3 << IEEE80211_VHT_CAP_BEAMFORMEE_STS_SHIFT;
-	        #else
-	        band_5GHz->vht_cap.cap |= 3 << 13;
-	        #endif
 	    }
 
 		if((rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800D81X2 ||
@@ -1063,11 +717,7 @@ static void rwnx_set_vht_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 	    if (rwnx_hw->mod_params->bfmer) {
 	        band_5GHz->vht_cap.cap |= IEEE80211_VHT_CAP_SU_BEAMFORMER_CAPABLE;
 	        /* Set number of sounding dimensions */
-	        #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0)
 	        band_5GHz->vht_cap.cap |= (nss - 1) << IEEE80211_VHT_CAP_SOUNDING_DIMENSIONS_SHIFT;
-	        #else
-	        band_5GHz->vht_cap.cap |= (nss - 1) << 16;
-	        #endif
 	    }
 	    if (rwnx_hw->mod_params->murx)
 	        band_5GHz->vht_cap.cap |= IEEE80211_VHT_CAP_MU_BEAMFORMEE_CAPABLE;
@@ -1246,18 +896,12 @@ static void rwnx_set_he_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
         rwnx_hw->mod_params->he_mcs_map = min_t(int, rwnx_hw->mod_params->mcs_map,
                                                 IEEE80211_HE_MCS_SUPPORT_0_9);
     }
-    #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)
     he_cap->he_cap_elem.phy_cap_info[1] |= IEEE80211_HE_PHY_CAP1_HE_LTF_AND_GI_FOR_HE_PPDUS_0_8US
                                             | IEEE80211_HE_PHY_CAP1_MIDAMBLE_RX_TX_MAX_NSTS;
 
     he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_MIDAMBLE_RX_TX_MAX_NSTS |
                                            IEEE80211_HE_PHY_CAP2_NDP_4x_LTF_AND_3_2US |
                                            IEEE80211_HE_PHY_CAP2_DOPPLER_RX;
-    #else
-    he_cap->he_cap_elem.phy_cap_info[1] |= IEEE80211_HE_PHY_CAP1_HE_LTF_AND_GI_FOR_HE_PPDUS_0_8US;
-    he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_NDP_4x_LTF_AND_3_2US |
-                                           IEEE80211_HE_PHY_CAP2_DOPPLER_RX;
-    #endif
     if (rwnx_hw->mod_params->stbc_on)
         he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_STBC_RX_UNDER_80MHZ;
 
@@ -1267,15 +911,9 @@ static void rwnx_set_he_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 		he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_STBC_TX_UNDER_80MHZ;
 	}
 
-	#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
     he_cap->he_cap_elem.phy_cap_info[3] |= IEEE80211_HE_PHY_CAP3_DCM_MAX_CONST_RX_16_QAM |
                                            IEEE80211_HE_PHY_CAP3_DCM_MAX_RX_NSS_1 |
                                            IEEE80211_HE_PHY_CAP3_RX_PARTIAL_BW_SU_IN_20MHZ_MU;
-	#else
-    he_cap->he_cap_elem.phy_cap_info[3] |= IEEE80211_HE_PHY_CAP3_DCM_MAX_CONST_RX_16_QAM |
-                                           IEEE80211_HE_PHY_CAP3_DCM_MAX_RX_NSS_1 |
-                                           IEEE80211_HE_PHY_CAP3_RX_HE_MU_PPDU_FROM_NON_AP_STA;
-	#endif
     if (rwnx_hw->mod_params->bfmee) {
         he_cap->he_cap_elem.phy_cap_info[4] |= IEEE80211_HE_PHY_CAP4_SU_BEAMFORMEE;
         he_cap->he_cap_elem.phy_cap_info[4] |=
@@ -1283,21 +921,12 @@ static void rwnx_set_he_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
     }
     he_cap->he_cap_elem.phy_cap_info[5] |= IEEE80211_HE_PHY_CAP5_NG16_SU_FEEDBACK |
                                            IEEE80211_HE_PHY_CAP5_NG16_MU_FEEDBACK;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
     he_cap->he_cap_elem.phy_cap_info[6] |= IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_42_SU |
                                            IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_75_MU |
                                            IEEE80211_HE_PHY_CAP6_TRIG_SU_BEAMFORMING_FB |
                                            IEEE80211_HE_PHY_CAP6_TRIG_MU_BEAMFORMING_PARTIAL_BW_FB |
                                            IEEE80211_HE_PHY_CAP6_PPE_THRESHOLD_PRESENT |
                                            IEEE80211_HE_PHY_CAP6_PARTIAL_BANDWIDTH_DL_MUMIMO;
-#else
-    he_cap->he_cap_elem.phy_cap_info[6] |= IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_42_SU |
-                                           IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_75_MU |
-                                           IEEE80211_HE_PHY_CAP6_TRIG_SU_BEAMFORMER_FB |
-                                           IEEE80211_HE_PHY_CAP6_TRIG_MU_BEAMFORMER_FB |
-                                           IEEE80211_HE_PHY_CAP6_PPE_THRESHOLD_PRESENT |
-                                           IEEE80211_HE_PHY_CAP6_PARTIAL_BANDWIDTH_DL_MUMIMO;
-#endif
     //he_cap->he_cap_elem.phy_cap_info[7] |= IEEE80211_HE_PHY_CAP7_HE_SU_MU_PPDU_4XLTF_AND_08_US_GI;
     he_cap->he_cap_elem.phy_cap_info[8] |= IEEE80211_HE_PHY_CAP8_20MHZ_IN_40MHZ_HE_PPDU_IN_2G;
     he_cap->he_cap_elem.phy_cap_info[9] |= IEEE80211_HE_PHY_CAP9_RX_FULL_BW_SU_USING_MU_WITH_COMP_SIGB |
@@ -1337,7 +966,6 @@ static void rwnx_set_he_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
     return ;
     #endif
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
 	//#ifdef USE_5G
     struct ieee80211_supported_band *band_5GHz = wiphy->bands[NL80211_BAND_5GHZ];
 	//#endif
@@ -1393,18 +1021,12 @@ static void rwnx_set_he_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
         rwnx_hw->mod_params->he_mcs_map = min_t(int, rwnx_hw->mod_params->mcs_map,
                                                 IEEE80211_HE_MCS_SUPPORT_0_9);
     }
-    #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)
     he_cap->he_cap_elem.phy_cap_info[1] |= IEEE80211_HE_PHY_CAP1_HE_LTF_AND_GI_FOR_HE_PPDUS_0_8US
                                             | IEEE80211_HE_PHY_CAP1_MIDAMBLE_RX_TX_MAX_NSTS;
 
     he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_MIDAMBLE_RX_TX_MAX_NSTS |
                                            IEEE80211_HE_PHY_CAP2_NDP_4x_LTF_AND_3_2US |
                                            IEEE80211_HE_PHY_CAP2_DOPPLER_RX;
-    #else
-    he_cap->he_cap_elem.phy_cap_info[1] |= IEEE80211_HE_PHY_CAP1_HE_LTF_AND_GI_FOR_HE_PPDUS_0_8US;
-    he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_NDP_4x_LTF_AND_3_2US |
-                                           IEEE80211_HE_PHY_CAP2_DOPPLER_RX;
-    #endif
     if (rwnx_hw->mod_params->stbc_on)
         he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_STBC_RX_UNDER_80MHZ;
 
@@ -1414,15 +1036,9 @@ static void rwnx_set_he_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 		he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_STBC_TX_UNDER_80MHZ;
 	}
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
     he_cap->he_cap_elem.phy_cap_info[3] |= IEEE80211_HE_PHY_CAP3_DCM_MAX_CONST_RX_16_QAM |
                                            IEEE80211_HE_PHY_CAP3_DCM_MAX_RX_NSS_1 |
                                            IEEE80211_HE_PHY_CAP3_RX_PARTIAL_BW_SU_IN_20MHZ_MU;
-#else
-    he_cap->he_cap_elem.phy_cap_info[3] |= IEEE80211_HE_PHY_CAP3_DCM_MAX_CONST_RX_16_QAM |
-                                           IEEE80211_HE_PHY_CAP3_DCM_MAX_RX_NSS_1 |
-                                           IEEE80211_HE_PHY_CAP3_RX_HE_MU_PPDU_FROM_NON_AP_STA;
-#endif
     if (rwnx_hw->mod_params->bfmee) {
         he_cap->he_cap_elem.phy_cap_info[4] |= IEEE80211_HE_PHY_CAP4_SU_BEAMFORMEE;
         he_cap->he_cap_elem.phy_cap_info[4] |=
@@ -1430,27 +1046,16 @@ static void rwnx_set_he_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
     }
     he_cap->he_cap_elem.phy_cap_info[5] |= IEEE80211_HE_PHY_CAP5_NG16_SU_FEEDBACK |
                                            IEEE80211_HE_PHY_CAP5_NG16_MU_FEEDBACK;
-	#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
     he_cap->he_cap_elem.phy_cap_info[6] |= IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_42_SU |
                                            IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_75_MU |
                                            IEEE80211_HE_PHY_CAP6_TRIG_SU_BEAMFORMING_FB |
                                            IEEE80211_HE_PHY_CAP6_TRIG_MU_BEAMFORMING_PARTIAL_BW_FB |
                                            IEEE80211_HE_PHY_CAP6_PPE_THRESHOLD_PRESENT |
                                            IEEE80211_HE_PHY_CAP6_PARTIAL_BANDWIDTH_DL_MUMIMO;
-	#else
-    he_cap->he_cap_elem.phy_cap_info[6] |= IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_42_SU |
-                                           IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_75_MU |
-                                           IEEE80211_HE_PHY_CAP6_TRIG_SU_BEAMFORMER_FB |
-                                           IEEE80211_HE_PHY_CAP6_TRIG_MU_BEAMFORMER_FB |
-                                           IEEE80211_HE_PHY_CAP6_PPE_THRESHOLD_PRESENT |
-                                           IEEE80211_HE_PHY_CAP6_PARTIAL_BANDWIDTH_DL_MUMIMO;
-	#endif
     //he_cap->he_cap_elem.phy_cap_info[7] |= IEEE80211_HE_PHY_CAP7_HE_SU_MU_PPDU_4XLTF_AND_08_US_GI;
     he_cap->he_cap_elem.phy_cap_info[8] |= IEEE80211_HE_PHY_CAP8_20MHZ_IN_40MHZ_HE_PPDU_IN_2G;
-    #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)
     he_cap->he_cap_elem.phy_cap_info[9] |= IEEE80211_HE_PHY_CAP9_RX_FULL_BW_SU_USING_MU_WITH_COMP_SIGB |
                                            IEEE80211_HE_PHY_CAP9_RX_FULL_BW_SU_USING_MU_WITH_NON_COMP_SIGB;
-    #endif
 	if (rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8801 || rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800DC ||
         rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800DW)
         mcs_map = min_t(int, rwnx_hw->mod_params->he_mcs_map, IEEE80211_HE_MCS_SUPPORT_0_9);
@@ -1521,17 +1126,11 @@ static void rwnx_set_he_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 	        rwnx_hw->mod_params->he_mcs_map = min_t(int, rwnx_hw->mod_params->mcs_map,
 	                                                IEEE80211_HE_MCS_SUPPORT_0_9);
 	    }
-	    #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)
 	    he_cap->he_cap_elem.phy_cap_info[1] |= IEEE80211_HE_PHY_CAP1_HE_LTF_AND_GI_FOR_HE_PPDUS_0_8US |
 	                                           IEEE80211_HE_PHY_CAP1_MIDAMBLE_RX_TX_MAX_NSTS;
 	    he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_MIDAMBLE_RX_TX_MAX_NSTS |
 	                                           IEEE80211_HE_PHY_CAP2_NDP_4x_LTF_AND_3_2US |
 	                                           IEEE80211_HE_PHY_CAP2_DOPPLER_RX;
-	    #else
-	    he_cap->he_cap_elem.phy_cap_info[1] |= IEEE80211_HE_PHY_CAP1_HE_LTF_AND_GI_FOR_HE_PPDUS_0_8US;
-	    he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_NDP_4x_LTF_AND_3_2US |
-	                                           IEEE80211_HE_PHY_CAP2_DOPPLER_RX;
-	    #endif
 	    if (rwnx_hw->mod_params->stbc_on)
 	        he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_STBC_RX_UNDER_80MHZ;
 
@@ -1541,15 +1140,9 @@ static void rwnx_set_he_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 			he_cap->he_cap_elem.phy_cap_info[2] |= IEEE80211_HE_PHY_CAP2_STBC_TX_UNDER_80MHZ;
 		}
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
 	    he_cap->he_cap_elem.phy_cap_info[3] |= IEEE80211_HE_PHY_CAP3_DCM_MAX_CONST_RX_16_QAM |
 	                                           IEEE80211_HE_PHY_CAP3_DCM_MAX_RX_NSS_1 |
 	                                           IEEE80211_HE_PHY_CAP3_RX_PARTIAL_BW_SU_IN_20MHZ_MU;
-#else
-	    he_cap->he_cap_elem.phy_cap_info[3] |= IEEE80211_HE_PHY_CAP3_DCM_MAX_CONST_RX_16_QAM |
-	                                           IEEE80211_HE_PHY_CAP3_DCM_MAX_RX_NSS_1 |
-	                                           IEEE80211_HE_PHY_CAP3_RX_HE_MU_PPDU_FROM_NON_AP_STA;
-#endif
 	    if (rwnx_hw->mod_params->bfmee) {
 	        he_cap->he_cap_elem.phy_cap_info[4] |= IEEE80211_HE_PHY_CAP4_SU_BEAMFORMEE;
 	        he_cap->he_cap_elem.phy_cap_info[4] |=
@@ -1557,27 +1150,16 @@ static void rwnx_set_he_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 	    }
 	    he_cap->he_cap_elem.phy_cap_info[5] |= IEEE80211_HE_PHY_CAP5_NG16_SU_FEEDBACK |
 	                                           IEEE80211_HE_PHY_CAP5_NG16_MU_FEEDBACK;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 13, 0)
 	    he_cap->he_cap_elem.phy_cap_info[6] |= IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_42_SU |
 	                                           IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_75_MU |
 	                                           IEEE80211_HE_PHY_CAP6_TRIG_SU_BEAMFORMING_FB |
 	                                           IEEE80211_HE_PHY_CAP6_TRIG_MU_BEAMFORMING_PARTIAL_BW_FB |
 	                                           IEEE80211_HE_PHY_CAP6_PPE_THRESHOLD_PRESENT |
 	                                           IEEE80211_HE_PHY_CAP6_PARTIAL_BANDWIDTH_DL_MUMIMO;
-#else
-	    he_cap->he_cap_elem.phy_cap_info[6] |= IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_42_SU |
-	                                           IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_75_MU |
-	                                           IEEE80211_HE_PHY_CAP6_TRIG_SU_BEAMFORMER_FB |
-	                                           IEEE80211_HE_PHY_CAP6_TRIG_MU_BEAMFORMER_FB |
-	                                           IEEE80211_HE_PHY_CAP6_PPE_THRESHOLD_PRESENT |
-	                                           IEEE80211_HE_PHY_CAP6_PARTIAL_BANDWIDTH_DL_MUMIMO;
-#endif
 	    //he_cap->he_cap_elem.phy_cap_info[7] |= IEEE80211_HE_PHY_CAP7_HE_SU_MU_PPDU_4XLTF_AND_08_US_GI;
 	    he_cap->he_cap_elem.phy_cap_info[8] |= IEEE80211_HE_PHY_CAP8_20MHZ_IN_40MHZ_HE_PPDU_IN_2G;
-	    #if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 20, 0)
 	    he_cap->he_cap_elem.phy_cap_info[9] |= IEEE80211_HE_PHY_CAP9_RX_FULL_BW_SU_USING_MU_WITH_COMP_SIGB |
 	                                           IEEE80211_HE_PHY_CAP9_RX_FULL_BW_SU_USING_MU_WITH_NON_COMP_SIGB;
-	    #endif
 		if (rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8801 || rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800DC ||
 			rwnx_hw->usbdev->chipid == PRODUCT_ID_AIC8800DW)
 			mcs_map = min_t(int, rwnx_hw->mod_params->he_mcs_map, IEEE80211_HE_MCS_SUPPORT_0_9);
@@ -1615,14 +1197,10 @@ static void rwnx_set_he_capa(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 	    }
 	}
 //#endif
-#endif
 }
 
 static void rwnx_set_wiphy_params(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 {
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 0, 0))
-	struct ieee80211_regdomain *regdomain;
-#endif
 
 #ifdef CONFIG_RWNX_FULLMAC
     /* FULLMAC specific parameters */
@@ -1652,25 +1230,6 @@ static void rwnx_set_wiphy_params(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 
     if (rwnx_hw->mod_params->custregd) {
 
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 0, 0)) && (LINUX_VERSION_CODE >= KERNEL_VERSION(3, 14, 0))
-        // Apply custom regulatory. Note that for recent kernel versions we use instead the
-        // REGULATORY_WIPHY_SELF_MANAGED flag, along with the regulatory_set_wiphy_regd()
-        // function, that needs to be called after wiphy registration
-        memcpy(country_code, default_ccode, sizeof(default_ccode));
-		regdomain = getRegdomainFromRwnxDB(wiphy, default_ccode);
-        printk(KERN_CRIT
-               "\n\n%s: CAUTION: USING PERMISSIVE CUSTOM REGULATORY RULES\n\n",
-               __func__);
-        wiphy->regulatory_flags |= REGULATORY_CUSTOM_REG;
-        wiphy->regulatory_flags |= REGULATORY_IGNORE_STALE_KICKOFF;
-        wiphy_apply_custom_regulatory(wiphy, regdomain);
-#elif (LINUX_VERSION_CODE < KERNEL_VERSION(3, 14, 0))
-        memcpy(country_code, default_ccode, sizeof(default_ccode));
-		regdomain = getRegdomainFromRwnxDB(wiphy, default_ccode);
-		printk(KERN_CRIT"%s: Registering custom regulatory\n", __func__);
-		wiphy->flags |= WIPHY_FLAG_CUSTOM_REGULATORY;
-		wiphy_apply_custom_regulatory(wiphy, regdomain);
-#endif
         // Check if custom channel set shall be enabled. In such case only monitor mode is
         // supported
         if (rwnx_hw->mod_params->custchan) {
@@ -1687,95 +1246,9 @@ static void rwnx_set_wiphy_params(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
     }
 }
 
-#if 0
-static void rwnx_set_rf_params(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
-{
-#ifndef CONFIG_RWNX_SDM
-	#ifdef USE_5G
-    struct ieee80211_supported_band *band_5GHz = wiphy->bands[NL80211_BAND_5GHZ];
-	#endif
-    struct ieee80211_supported_band *band_2GHz = wiphy->bands[NL80211_BAND_2GHZ];
-    u32 mdm_phy_cfg = __MDM_PHYCFG_FROM_VERS(rwnx_hw->version_cfm.version_phy_1);
-
-    /*
-     * Get configuration file depending on the RF
-     */
-    if (mdm_phy_cfg == MDM_PHY_CONFIG_TRIDENT) {
-        struct rwnx_phy_conf_file phy_conf;
-        // Retrieve the Trident configuration
-        rwnx_parse_phy_configfile(rwnx_hw, RWNX_PHY_CONFIG_TRD_NAME,
-                                  &phy_conf, rwnx_hw->mod_params->phy_cfg);
-        memcpy(&rwnx_hw->phy.cfg, &phy_conf.trd, sizeof(phy_conf.trd));
-    } else if (mdm_phy_cfg == MDM_PHY_CONFIG_ELMA) {
-    } else if (mdm_phy_cfg == MDM_PHY_CONFIG_KARST) {
-        struct rwnx_phy_conf_file phy_conf;
-        // We use the NSS parameter as is
-        // Retrieve the Karst configuration
-        rwnx_parse_phy_configfile(rwnx_hw, RWNX_PHY_CONFIG_KARST_NAME,
-                                  &phy_conf, rwnx_hw->mod_params->phy_cfg);
-
-        memcpy(&rwnx_hw->phy.cfg, &phy_conf.karst, sizeof(phy_conf.karst));
-    } else {
-        WARN_ON(1);
-    }
-
-    /*
-     * adjust caps depending on the RF
-     */
-    switch (mdm_phy_cfg) {
-        case MDM_PHY_CONFIG_TRIDENT:
-        {
-            wiphy_dbg(wiphy, "found Trident phy .. limit BW to 40MHz\n");
-            rwnx_hw->phy.limit_bw = true;
-            #ifdef USE_5G
-#ifdef CONFIG_VENDOR_RWNX_VHT_NO80
-            band_5GHz->vht_cap.cap |= IEEE80211_VHT_CAP_NOT_SUP_WIDTH_80;
-#endif
-            band_5GHz->vht_cap.cap &= ~(IEEE80211_VHT_CAP_SHORT_GI_80 |
-                                        IEEE80211_VHT_CAP_RXSTBC_MASK);
-            #endif
-            break;
-        }
-        case MDM_PHY_CONFIG_ELMA:
-            wiphy_dbg(wiphy, "found ELMA phy .. disabling 2.4GHz and greenfield rx\n");
-            wiphy->bands[NL80211_BAND_2GHZ] = NULL;
-            band_2GHz->ht_cap.cap &= ~IEEE80211_HT_CAP_GRN_FLD;
-            #ifdef USE_5G
-            band_5GHz->ht_cap.cap &= ~IEEE80211_HT_CAP_GRN_FLD;
-            band_5GHz->vht_cap.cap &= ~IEEE80211_VHT_CAP_RXSTBC_MASK;
-            #endif
-            break;
-        case MDM_PHY_CONFIG_KARST:
-        {
-            wiphy_dbg(wiphy, "found KARST phy\n");
-            break;
-        }
-        default:
-            WARN_ON(1);
-            break;
-    }
-#endif /* CONFIG_RWNX_SDM */
-}
-#endif
 
 int rwnx_handle_dynparams(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 {
-#if 0
-    /* Check compatibility between requested parameters and HW/SW features */
-    int ret;
-
-    ret = rwnx_check_fw_hw_feature(rwnx_hw, wiphy);
-    if (ret)
-        return ret;
-
-    /* Allocate the RX buffers according to the maximum AMSDU RX size */
-    ret = rwnx_ipc_rxbuf_init(rwnx_hw,
-                              (4 * (rwnx_hw->mod_params->amsdu_rx_max + 1) + 1) * 1024);
-    if (ret) {
-        wiphy_err(wiphy, "Cannot allocate the RX buffers\n");
-        return ret;
-    }
-#endif
 
     //check he_mcs max
     if(rwnx_hw->usbdev->chipid != PRODUCT_ID_AIC8800D81 &&
@@ -1824,9 +1297,6 @@ int rwnx_handle_dynparams(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
     rwnx_set_ht_capa(rwnx_hw, wiphy);
     /* Set RF specific parameters (shall be done last as it might change some
        capabilities previously set) */
-#if 0
-    rwnx_set_rf_params(rwnx_hw, wiphy);
-#endif
     return 0;
 }
 
@@ -1835,7 +1305,6 @@ void rwnx_custregd(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
 // For older kernel version, the custom regulatory is applied before the wiphy
 // registration (in rwnx_set_wiphy_params()), so nothing has to be done here
 
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 0, 0)
     wiphy->regulatory_flags |= REGULATORY_IGNORE_STALE_KICKOFF;
     wiphy->regulatory_flags |= REGULATORY_WIPHY_SELF_MANAGED;
 
@@ -1843,15 +1312,9 @@ void rwnx_custregd(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
         return;
 
     rtnl_lock();
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
     if (regulatory_set_wiphy_regd_sync(wiphy, getRegdomainFromRwnxDB(wiphy, default_ccode))){
         wiphy_err(wiphy, "Failed to set custom regdomain\n");
     }
-#else
-    if (regulatory_set_wiphy_regd_sync_rtnl(wiphy, getRegdomainFromRwnxDB(wiphy, default_ccode))){
-        wiphy_err(wiphy, "Failed to set custom regdomain\n");
-    }
-#endif
     else{
         wiphy_err(wiphy,"\n"
                   "*******************************************************\n"
@@ -1859,5 +1322,4 @@ void rwnx_custregd(struct rwnx_hw *rwnx_hw, struct wiphy *wiphy)
                   "*******************************************************\n");
     }
      rtnl_unlock();
-#endif
 }

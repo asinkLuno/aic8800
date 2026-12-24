@@ -164,20 +164,11 @@ static int aicwf_get_name(struct net_device *dev,
 			case FORMATMOD_VHT:
 				snprintf(wrqu->name, IFNAMSIZ, "IEEE 802.11ac");
 				break;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 19, 0)
 			case FORMATMOD_HE_MU:
 			case FORMATMOD_HE_SU:
 			case FORMATMOD_HE_ER:
 				snprintf(wrqu->name, IFNAMSIZ, "IEEE 802.11ax");
 				break;
-#else
-			//kernel not support he
-			case FORMATMOD_HE_MU:
-			case FORMATMOD_HE_SU:
-			case FORMATMOD_HE_ER:
-				snprintf(wrqu->name, IFNAMSIZ, "IEEE 802.11ax");
-				break;
-#endif
 			}
 
 		
@@ -218,20 +209,6 @@ static int aicwf_get_mode(struct net_device *dev, struct iw_request_info *a,
 	AICWFDBG(LOGTRACE, "%s Enter", __func__);
 
 	wrqu->mode = IW_MODE_AUTO;
-#if 0
-	if (check_fwstate(pmlmepriv, WIFI_STATION_STATE) == _TRUE)
-		wrqu->mode = IW_MODE_INFRA;
-	else if ((check_fwstate(pmlmepriv, WIFI_ADHOC_MASTER_STATE) == _TRUE) ||
-		 (check_fwstate(pmlmepriv, WIFI_ADHOC_STATE) == _TRUE))
-
-		wrqu->mode = IW_MODE_ADHOC;
-	else if (check_fwstate(pmlmepriv, WIFI_AP_STATE) == _TRUE)
-		wrqu->mode = IW_MODE_MASTER;
-	else if (check_fwstate(pmlmepriv, WIFI_MONITOR_STATE) == _TRUE)
-		wrqu->mode = IW_MODE_MONITOR;
-	else
-		wrqu->mode = IW_MODE_AUTO;
-#endif
 
 	return 0;
 
@@ -319,15 +296,6 @@ static int aicwf_get_range(struct net_device *dev,
 	range->avg_qual.noise = 100;
 	range->avg_qual.updated = IW_QUAL_ALL_UPDATED; /* Updated all three */
 #endif /* !CONFIG_SIGNAL_DISPLAY_DBM */
-#if 0
-	range->num_bitrates = RATE_COUNT;
-
-	for (i = 0; i < RATE_COUNT && i < IW_MAX_BITRATES; i++)
-		range->bitrate[i] = rtw_rates[i];
-
-	range->min_frag = MIN_FRAG_THRESHOLD;
-	range->max_frag = MAX_FRAG_THRESHOLD;
-#endif
 
 	range->pm_capa = 0;
 
@@ -341,21 +309,6 @@ static int aicwf_get_range(struct net_device *dev,
 	 *	range->max_retry;	 Maximal number of retries
 	 *	range->min_r_time;	 Minimal retry lifetime
 	 *	range->max_r_time;	 Maximal retry lifetime  */
-#if 0 
-	for (i = 0, val = 0; i < rfctl->max_chan_nums; i++) {
-
-		/* Include only legal frequencies for some countries */
-		if (rfctl->channel_set[i].ChannelNum != 0) {
-			range->freq[val].i = rfctl->channel_set[i].ChannelNum;
-			range->freq[val].m = rtw_ch2freq(rfctl->channel_set[i].ChannelNum) * 100000;
-			range->freq[val].e = 1;
-			val++;
-		}
-
-		if (val == IW_MAX_FREQUENCIES)
-			break;
-	}
-#endif
 	range->num_channels = val;
 	range->num_frequency = val;
 

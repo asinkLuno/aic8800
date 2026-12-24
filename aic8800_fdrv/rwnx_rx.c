@@ -240,7 +240,6 @@ static void rwnx_rx_vector_convert(struct rwnx_hw *rwnx_hw,
 static void rwnx_rx_statistic(struct rwnx_hw *rwnx_hw, struct hw_rxhdr *hw_rxhdr,
                               struct rwnx_sta *sta)
 {
-#if 1//def CONFIG_RWNX_DEBUGFS
     struct rwnx_stats *stats = &rwnx_hw->stats;
     struct rwnx_rx_rate_stats *rate_stats = &sta->stats.rx_rate;
     struct rx_vector_1 *rxvect = &hw_rxhdr->hwvect.rx_vect1;
@@ -315,7 +314,6 @@ static void rwnx_rx_statistic(struct rwnx_hw *rwnx_hw, struct hw_rxhdr *hw_rxhdr
         wiphy_err(rwnx_hw->wiphy, "RX: Invalid index conversion => %d/%d\n",
                   rate_idx, rate_stats->size);
     }
-#endif
 }
 
 /**
@@ -336,10 +334,6 @@ static void rwnx_rx_statistic(struct rwnx_hw *rwnx_hw, struct hw_rxhdr *hw_rxhdr
  * When vif is an AP interface, multicast skb are forwarded and resent, whereas
  * skb for other BSS's STA are only resent.
  */
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(2, 6, 0))
-#define RAISE_RX_SOFTIRQ() \
-    cpu_raise_softirq(smp_processor_id(), NET_RX_SOFTIRQ)
-#endif /* LINUX_VERSION_CODE  */
 
 void rwnx_rx_data_skb_resend(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif, struct sk_buff *skb)
 {
@@ -400,13 +394,9 @@ static void rwnx_rx_data_skb_forward(struct rwnx_hw *rwnx_hw, struct rwnx_vif *r
 
     if (1) {//(check_fwstate(pmlmepriv, WIFI_STATION_STATE | WIFI_ADHOC_STATE) == _TRUE) {
         /* Insert NAT2.5 RX here! */
-	#if (LINUX_VERSION_CODE <= KERNEL_VERSION(2, 6, 35))
-        br_port = rwnx_vif->ndev->br_port;
-	#else
         rcu_read_lock();
         br_port = rcu_dereference(rwnx_vif->ndev->rx_handler_data);
         rcu_read_unlock();
-	#endif
 
         if (br_port) {
             int nat25_handle_frame(struct rwnx_vif *vif, struct sk_buff *skb);
@@ -444,15 +434,7 @@ static void rwnx_rx_data_skb_forward(struct rwnx_hw *rwnx_hw, struct rwnx_vif *r
 	* If the receive is not processed inside an ISR, the softirqd must be woken explicitly to service the NET_RX_SOFTIRQ.
 	* * In 2.6 kernels, this is handledby netif_rx_ni(), but in earlier kernels, we need to do it manually.
 	*/
-	#if LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 0)
 		netif_rx_ni(rx_skb);
-	#else
-		ulong flags;
-		netif_rx(rx_skb);
-		local_irq_save(flags);
-		RAISE_RX_SOFTIRQ();
-		local_irq_restore(flags);
-	#endif
 	}
 	#endif
 	REG_SW_CLEAR_PROFILING(rwnx_hw, SW_PROF_IEEE80211RX);
@@ -477,23 +459,7 @@ static bool rwnx_rx_data_skb(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
     __skb_queue_head_init(&list);
 
     if (amsdu) {
-        #if 1
         rwnx_rxdata_process_amsdu(rwnx_hw, skb, flags_vif_idx, &list);
-        #else
-        int count;
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
-        ieee80211_amsdu_to_8023s(skb, &list, rwnx_vif->ndev->dev_addr,
-                                 RWNX_VIF_TYPE(rwnx_vif), 0, NULL, NULL, false);
-#else
-        ieee80211_amsdu_to_8023s(skb, &list, rwnx_vif->ndev->dev_addr,
-                                 RWNX_VIF_TYPE(rwnx_vif), 0, NULL, NULL);
-#endif
-
-        count = skb_queue_len(&list);
-        if (count > ARRAY_SIZE(rwnx_hw->stats.amsdus_rx))
-            count = ARRAY_SIZE(rwnx_hw->stats.amsdus_rx);
-        rwnx_hw->stats.amsdus_rx[count - 1]++;
-        #endif
     } else {
         rwnx_hw->stats.amsdus_rx[0]++;
         __skb_queue_head(&list, skb);
@@ -588,13 +554,9 @@ static bool rwnx_rx_data_skb(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
 
             if (1) {//(check_fwstate(pmlmepriv, WIFI_STATION_STATE | WIFI_ADHOC_STATE) == _TRUE) {
                 /* Insert NAT2.5 RX here! */
-#if (LINUX_VERSION_CODE <= KERNEL_VERSION(2, 6, 35))
-                br_port = rwnx_vif->ndev->br_port;
-#else
                 rcu_read_lock();
                 br_port = rcu_dereference(rwnx_vif->ndev->rx_handler_data);
                 rcu_read_unlock();
-#endif
 
                 if (br_port) {
                     int nat25_handle_frame(struct rwnx_vif *vif, struct sk_buff *skb);
@@ -636,15 +598,7 @@ static bool rwnx_rx_data_skb(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
             * If the receive is not processed inside an ISR, the softirqd must be woken explicitly to service the NET_RX_SOFTIRQ.
             * * In 2.6 kernels, this is handledby netif_rx_ni(), but in earlier kernels, we need to do it manually.
             */
-            #if LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 0)
                 netif_rx_ni(rx_skb);
-            #else
-                ulong flags;
-                netif_rx(rx_skb);
-                local_irq_save(flags);
-                RAISE_RX_SOFTIRQ();
-                local_irq_restore(flags);
-            #endif
             }
             #endif
             REG_SW_CLEAR_PROFILING(rwnx_hw, SW_PROF_IEEE80211RX);
@@ -657,37 +611,6 @@ static bool rwnx_rx_data_skb(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
 }
 
 #ifdef CONFIG_HE_FOR_OLD_KERNEL
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 9, 0))
-const u8 *cfg80211_find_ie_match(u8 eid, const u8 *ies, int len,
-				 const u8 *match, int match_len,
-				 int match_offset)
-{
-	const struct element *elem;
-
-	/* match_offset can't be smaller than 2, unless match_len is
-	 * zero, in which case match_offset must be zero as well.
-	 */
-	if (WARN_ON((match_len && match_offset < 2) ||
-		    (!match_len && match_offset)))
-		return NULL;
-
-	for_each_element_id(elem, eid, ies, len) {
-		if (elem->datalen >= match_offset - 2 + match_len &&
-		    !memcmp(elem->data + match_offset - 2, match, match_len))
-			return (void *)elem;
-	}
-
-	return NULL;
-}
-#endif
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(4, 10, 0))
-
-static inline const u8 *cfg80211_find_ext_ie(u8 ext_eid, const u8* ies, int len)
-{
-        return cfg80211_find_ie_match(WLAN_EID_EXTENSION, ies, len,
-                                                        &ext_eid, 1, 2);
-}
-#endif
 
 #endif
 
@@ -795,10 +718,6 @@ static void rwnx_rx_mgmt(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
 	bool queued = false;
 	struct tmp_feature_sta *f_sta = &rwnx_hw->feature_table[rwnx_vif->ap.tmp_sta_idx];
 	if (RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_AP) {
-#if 0
-		if(skb->data[0] != 0x80)
-			printk("rx mgmt:%02x\n", mgmt->frame_control);
-#endif
 
 		if (ieee80211_is_assoc_req(mgmt->frame_control)) {
 			handle_assoc_request(rwnx_vif, f_sta, mgmt, skb, rxvect, hw_rxhdr, false);
@@ -891,39 +810,23 @@ static void rwnx_rx_mgmt(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
     if (ieee80211_is_beacon(mgmt->frame_control)) {
         if ((RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_MESH_POINT) &&
             hw_rxhdr->flags_new_peer) {
-#if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 0, 0))
-            cfg80211_notify_new_peer_candidate(rwnx_vif->ndev, mgmt->sa,
-                                               mgmt->u.beacon.variable,
-                                               skb->len - offsetof(struct ieee80211_mgmt,
-                                                                   u.beacon.variable),
-                                               GFP_ATOMIC);
-#else
             /* TODO: the value of parameter sig_dbm need to be confirmed */
             cfg80211_notify_new_peer_candidate(rwnx_vif->ndev, mgmt->sa,
                                                mgmt->u.beacon.variable,
                                                skb->len - offsetof(struct ieee80211_mgmt,
                                                                    u.beacon.variable),
                                                rxvect->rssi1, GFP_ATOMIC);
-#endif
         } else {
 
-    #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 8, 0)
-            cfg80211_report_obss_beacon(rwnx_hw->wiphy, skb->data, skb->len,
-                                        hw_rxhdr->phy_info.phy_prim20_freq,
-                                        rxvect->rssi1, GFP_KERNEL);
-    #else
             cfg80211_report_obss_beacon(rwnx_hw->wiphy, skb->data, skb->len,
                                         hw_rxhdr->phy_info.phy_prim20_freq,
                                         rxvect->rssi1);
-    #endif
         }
     } else if ((ieee80211_is_deauth(mgmt->frame_control) ||
                 ieee80211_is_disassoc(mgmt->frame_control)) &&
                (mgmt->u.deauth.reason_code == WLAN_REASON_CLASS2_FRAME_FROM_NONAUTH_STA ||
                 mgmt->u.deauth.reason_code == WLAN_REASON_CLASS3_FRAME_FROM_NONASSOC_STA)) {
-        #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 11, 0)  // TODO: process unprot mgmt
         cfg80211_rx_unprot_mlme_mgmt(rwnx_vif->ndev, skb->data, skb->len);
-        #endif
     } else if ((RWNX_VIF_TYPE(rwnx_vif) == NL80211_IFTYPE_STATION) &&
                (ieee80211_is_action(mgmt->frame_control) &&
                 (mgmt->u.action.category == 6))) {
@@ -935,13 +838,8 @@ static void rwnx_rx_mgmt(struct rwnx_hw *rwnx_hw, struct rwnx_vif *rwnx_vif,
         ft_event.ric_ies_len = 0;
         cfg80211_ft_event(rwnx_vif->ndev, &ft_event);
     } else {
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0)
         cfg80211_rx_mgmt(&rwnx_vif->wdev, hw_rxhdr->phy_info.phy_prim20_freq,
                          rxvect->rssi1, skb->data, skb->len, 0);
-#else
-        cfg80211_rx_mgmt(rwnx_vif->ndev, hw_rxhdr->phy_info.phy_prim20_freq,
-                         rxvect->rssi1, skb->data, skb->len, 0);
-#endif
     }
 }
 
@@ -1234,11 +1132,7 @@ static void rwnx_rx_add_rtap_hdr(struct rwnx_hw* rwnx_hw,
             *pos |= IEEE80211_RADIOTAP_MCS_FMT_GF;
         if (fec_coding)
             *pos |= IEEE80211_RADIOTAP_MCS_FEC_LDPC;
-        #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 17, 0)
-        *pos++ |= stbc << 5;
-        #else
         *pos++ |= stbc << IEEE80211_RADIOTAP_MCS_STBC_SHIFT;
-        #endif
         *pos++ = rate_idx;
     }
 
@@ -1292,11 +1186,7 @@ static void rwnx_rx_add_rtap_hdr(struct rwnx_hw* rwnx_hw,
         *pos = (rate_idx << 4) | vht_nss;
         pos += 4;
         if (fec_coding)
-            #if LINUX_VERSION_CODE < KERNEL_VERSION(3, 15, 0)
-            *pos |= 0x01;
-            #else
             *pos |= IEEE80211_RADIOTAP_CODING_LDPC_USER0;
-            #endif
         pos++;
         // group ID
         pos++;
@@ -1522,13 +1412,7 @@ struct reord_ctrl_info *reord_init_sta(struct aicwf_rx_priv* rx_priv, const u8 *
         preorder_ctrl->rx_priv= rx_priv;
         INIT_LIST_HEAD(&preorder_ctrl->reord_list);
         spin_lock_init(&preorder_ctrl->reord_list_lock);
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,14,0)
-        init_timer(&preorder_ctrl->reord_timer);
-        preorder_ctrl->reord_timer.data = (ulong) preorder_ctrl;
-        preorder_ctrl->reord_timer.function = reord_timeout_handler;
-#else
         timer_setup(&preorder_ctrl->reord_timer, reord_timeout_handler, 0);
-#endif
         INIT_WORK(&preorder_ctrl->reord_timer_work, reord_timeout_worker);
     }
 
@@ -1657,13 +1541,9 @@ int reord_single_frame_ind(struct aicwf_rx_priv *rx_priv, struct recv_msdu *prfr
 
     if (1) {//(check_fwstate(pmlmepriv, WIFI_STATION_STATE | WIFI_ADHOC_STATE) == _TRUE) {
         /* Insert NAT2.5 RX here! */
-#if (LINUX_VERSION_CODE <= KERNEL_VERSION(2, 6, 35))
-        br_port = rwnx_vif->ndev->br_port;
-#else
         rcu_read_lock();
         br_port = rcu_dereference(rwnx_vif->ndev->rx_handler_data);
         rcu_read_unlock();
-#endif
 
         if (br_port) {
             int nat25_handle_frame(struct rwnx_vif *vif, struct sk_buff *skb);
@@ -1768,15 +1648,7 @@ int reord_single_frame_ind(struct aicwf_rx_priv *rx_priv, struct recv_msdu *prfr
         * If the receive is not processed inside an ISR, the softirqd must be woken explicitly to service the NET_RX_SOFTIRQ.
         * * In 2.6 kernels, this is handledby netif_rx_ni(), but in earlier kernels, we need to do it manually.
         */
-#if LINUX_VERSION_CODE >= KERNEL_VERSION(2, 6, 0)
         netif_rx_ni(rx_skb);
-#else
-        ulong flags;
-        netif_rx(rx_skb);
-        local_irq_save(flags);
-        RAISE_RX_SOFTIRQ();
-        local_irq_restore(flags);
-#endif
         }
 #endif//CONFIG_RX_NETIF_RECV_SKB
     }
@@ -1857,17 +1729,9 @@ int reorder_timeout = REORDER_UPDATE_TIME;
 module_param(reorder_timeout, int, 0660);
 
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,14,0)
-void reord_timeout_handler (ulong data)
-#else
 void reord_timeout_handler (struct timer_list *t)
-#endif
 {
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4,14,0)
-	struct reord_ctrl *preorder_ctrl = (struct reord_ctrl *)data;
-#else
 	struct reord_ctrl *preorder_ctrl = from_timer(preorder_ctrl, t, reord_timer);
-#endif
 
 	AICWFDBG(LOGTRACE, "%s Enter \r\n", __func__);
 
@@ -1876,13 +1740,6 @@ void reord_timeout_handler (struct timer_list *t)
         usb_err("bus is down\n");
         return;
 	}
-#if 0//AIDEN
-    struct aicwf_rx_priv *rx_priv = preorder_ctrl->rx_priv;
-
-    if (reord_rxframes_process(rx_priv, preorder_ctrl, true)==true) {
-        mod_timer(&preorder_ctrl->reord_timer, jiffies + msecs_to_jiffies(reorder_timeout/*REORDER_UPDATE_TIME*/));
-    }
-#endif
 
     if(!work_pending(&preorder_ctrl->reord_timer_work))
         schedule_work(&preorder_ctrl->reord_timer_work);
@@ -1895,11 +1752,9 @@ void reord_timeout_worker(struct work_struct *work)
     struct aicwf_rx_priv *rx_priv = preorder_ctrl->rx_priv;
 
 	spin_lock_bh(&preorder_ctrl->reord_list_lock);
-#if 1//AIDEN
 	if (reord_rxframes_process(rx_priv, preorder_ctrl, true)==true) {
 		mod_timer(&preorder_ctrl->reord_timer, jiffies + msecs_to_jiffies(reorder_timeout/*REORDER_UPDATE_TIME*/));
 	}
-#endif
 
     reord_rxframes_ind(rx_priv, preorder_ctrl);
 	spin_unlock_bh(&preorder_ctrl->reord_list_lock);
@@ -1918,14 +1773,6 @@ int reord_process_unit(struct recv_msdu *pframe, struct aicwf_rx_priv *rx_priv, 
     u8 *da = eh->h_dest;
     u8 is_mcast = ((*da) & 0x01)? 1 : 0;
 
-    #if 0
-    struct recv_msdu *pframe;
-    pframe = reord_rxframe_alloc(&rx_priv->freeq_lock, &rx_priv->rxframes_freequeue);
-    if (!pframe) {
-        dev_kfree_skb(skb);
-        return -1;
-    }
-    #endif
 
     INIT_LIST_HEAD(&pframe->reord_pending_list);
     pframe->seq_num = seq_num;
@@ -1990,7 +1837,6 @@ int reord_process_unit(struct recv_msdu *pframe, struct aicwf_rx_priv *rx_priv, 
 
     spin_lock_bh(&preorder_ctrl->reord_list_lock);
     if (reord_need_check(preorder_ctrl, pframe->seq_num)) {
-#if 1
 		if(pframe->rx_data[42] == 0x80){//this is rtp package
 			if(pframe->seq_num == preorder_ctrl->ind_sn){
 				//printk("%s pframe->seq_num1:%d \r\n", __func__, pframe->seq_num);
@@ -2007,9 +1853,6 @@ int reord_process_unit(struct recv_msdu *pframe, struct aicwf_rx_priv *rx_priv, 
 			//printk("%s pframe->seq_num2:%d \r\n", __func__, pframe->seq_num);
 			reord_single_frame_ind(rx_priv, pframe);//not need to reorder
 		}
-#else
-        reord_single_frame_ind(rx_priv, pframe);//not need to reor
-#endif
 
         spin_unlock_bh(&preorder_ctrl->reord_list_lock);
 		return 0;
@@ -2149,7 +1992,6 @@ void rwnx_rxdata_process_amsdu(struct rwnx_hw *rwnx_hw, struct sk_buff *skb, u8 
                 break;
             }
             //printk("sublen = %d, %x, %x, %x, %x\r\n", sublen,skb->data[0], skb->data[1], skb->data[12], skb->data[13]);
-#if 1
             sub_skb = __dev_alloc_skb(sublen - 6 + 12, GFP_ATOMIC);
             if(!sub_skb){
                 printk("sub_skb alloc fail:%d\n", sublen);
@@ -2171,7 +2013,6 @@ void rwnx_rxdata_process_amsdu(struct rwnx_hw *rwnx_hw, struct sk_buff *skb, u8 
             //printk("a:%p\n", sub_skb);
             //if (!rwnx_rx_data_skb(rwnx_hw, rwnx_vif, sub_skb, hw_rxhdr))
             //    dev_kfree_skb(sub_skb);
-#endif
             skb_pull(skb, len_alligned);
         }
         //printk("af:%p\n", skb);
@@ -2181,18 +2022,10 @@ void rwnx_rxdata_process_amsdu(struct rwnx_hw *rwnx_hw, struct sk_buff *skb, u8 
     }
 }
 
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
-void defrag_timeout_cb(ulong data)
-#else
 void defrag_timeout_cb(struct timer_list *t)
-#endif
 {
 	struct defrag_ctrl_info *defrag_ctrl = NULL;
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
-	defrag_ctrl = (struct defrag_ctrl_info *)data;
-#else
 	defrag_ctrl = from_timer(defrag_ctrl, t, defrag_timer);
-#endif
 
 	printk("%s:%p\r\n", __func__, defrag_ctrl);
 	spin_lock_bh(&defrag_ctrl->rwnx_hw->defrag_lock);
@@ -2249,9 +2082,6 @@ u8 rwnx_rxdataind_aicwf(struct rwnx_hw *rwnx_hw, void *hostid, void *rx_priv)
     /* Check if we need to delete the buffer */
     if (status & RX_STAT_DELETE) {
         /* Remove the SK buffer from the rxbuf_elems table */
-    #if 0
-        rwnx_ipc_rxbuf_elem_pull(rwnx_hw, skb);
-    #endif
         /* Free the buffer */
         dev_kfree_skb(skb);
         goto end;
@@ -2500,13 +2330,7 @@ check_len_update:
 						//printk("first:%p,%p,%p,%p,%p, %d,%d\r\n", defrag_info, defrag_info->skb, defrag_info->skb->head, defrag_info->skb->tail, defrag_info->skb->end, defrag_info->frm_len, skb->len);
 						list_add_tail(&defrag_info->list, &rwnx_hw->defrag_list);
 						spin_unlock_bh(&rwnx_hw->defrag_lock);
-#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
-						init_timer(&defrag_info->defrag_timer);
-						defrag_info->defrag_timer.data = (unsigned long)defrag_info;
-						defrag_info->defrag_timer.function = defrag_timeout_cb;
-#else
 						timer_setup(&defrag_info->defrag_timer, defrag_timeout_cb, 0);
-#endif
 						ret = mod_timer(&defrag_info->defrag_timer, jiffies + msecs_to_jiffies(DEFRAG_MAX_WAIT));
 						dev_kfree_skb(skb);
 						return 0;

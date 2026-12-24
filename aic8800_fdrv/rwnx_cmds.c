@@ -181,23 +181,12 @@ static int cmd_mgr_queue(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
         }
         last = list_entry(cmd_mgr->cmds.prev, struct rwnx_cmd, list);
         if (last->flags & (RWNX_CMD_FLAG_WAIT_ACK | RWNX_CMD_FLAG_WAIT_PUSH | RWNX_CMD_FLAG_WAIT_CFM)) {
-#if 0 // queue even NONBLOCK command.
-            if (cmd->flags & RWNX_CMD_FLAG_NONBLOCK) {
-                printk(KERN_CRIT"cmd queue busy\n");
-                cmd->result = -EBUSY;
-                spin_unlock_bh(&cmd_mgr->lock);
-                return -EBUSY;
-            }
-#endif
             cmd->flags |= RWNX_CMD_FLAG_WAIT_PUSH;
             defer_push = true;
         }
     }
     #endif
 
-#if 0
-    cmd->flags |= RWNX_CMD_FLAG_WAIT_ACK;
-#endif
     if (cmd->flags & RWNX_CMD_FLAG_REQ_CFM)
         cmd->flags |= RWNX_CMD_FLAG_WAIT_CFM;
 
@@ -330,12 +319,6 @@ static int cmd_mgr_llind(struct rwnx_cmd_mgr *cmd_mgr, struct rwnx_cmd *cmd)
     }
 
     if (next) {
-	#if 0 //there is no ack
-        struct rwnx_hw *rwnx_hw = container_of(cmd_mgr, struct rwnx_hw, cmd_mgr);
-        next->flags &= ~RWNX_CMD_FLAG_WAIT_PUSH;
-        rwnx_ipc_msg_push(rwnx_hw, next, RWNX_CMD_A2EMSG_LEN(next->a2e_msg));
-        kfree(next->a2e_msg);
-	#endif
     }
     spin_unlock(&cmd_mgr->lock);
 
@@ -518,11 +501,6 @@ static void cmd_mgr_drain(struct rwnx_cmd_mgr *cmd_mgr)
             complete(&cur->complete);
     }
     spin_unlock_bh(&cmd_mgr->lock);
-    #if 0
-    if(cmd_mgr->queue_sz == 0){
-        rwnx_wakeup_unlock(g_rwnx_plat->usbdev->rwnx_hw->ws_tx);
-    }
-	#endif
 
 }
 

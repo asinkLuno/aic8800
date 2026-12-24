@@ -307,19 +307,12 @@ fail:
 
 static inline void aic_thread_wait_stop(void)
 {
-#if 1// PLATFORM_LINUX
-	#if 0
-	while (!kthread_should_stop())
-		rtw_msleep_os(10);
-	#else
 	set_current_state(TASK_INTERRUPTIBLE);
 	while (!kthread_should_stop()) {
 		schedule();
 		set_current_state(TASK_INTERRUPTIBLE);
 	}
 	__set_current_state(TASK_RUNNING);
-	#endif
-#endif
 }
 
 int usb_bustx_thread(void *data)
@@ -360,12 +353,6 @@ int usb_busrx_thread(void *data)
 
     allow_signal(SIGTERM);
     while (1) {
-        #if 0
-		if(kthread_should_stop()) {
-            usb_err("usb busrx thread stop\n");
-            break;
-        }
-		#endif
         if (!wait_for_completion_interruptible(&bus_if->busrx_trgg)) {
             aicwf_process_rxframes(rx_priv);
         } else {
@@ -832,14 +819,6 @@ static int aicwf_parse_usb(struct aic_usb_dev *usb_dev, struct usb_interface *in
 		usb_dev->use_msg_ep = 0;
 	}
 
-#if 0
-		if (usb_dev->msg_out_pipe == 0) {
-			usb_err("No TX Msg (out) Bulk EP found\n");
-			usb_dev->use_msg_ep = 0;
-		}else{
-			usb_dev->use_msg_ep = 1;
-		}
-#endif
 #endif
 
     printk("Aic %s speed USB device detected\n", 
@@ -860,72 +839,7 @@ static struct aicwf_bus_ops aicwf_usb_bus_ops = {
     .txmsg = aicwf_usb_bus_txmsg,
 };
 
-#if 0
-u32 patch_tbl[][2] =
-{
-#if defined(CONFIG_RFTEST)
-    {JUMP_TABLE_OFFSET(28), 0x16b4c5}, // 161998
-    {JUMP_TABLE_OFFSET(130), 0x16b379}, // 161B30
-    {JUMP_TABLE_OFFSET(126), 0x16b155}, // 161B20
-    {JUMP_TABLE_OFFSET(132), 0x16b38d}, // 161b38
-    {JUMP_TABLE_OFFSET(34), 0x16b515}, // 1619b0
-#elif defined(CONFIG_PLATFORM_UBUNTU)
-    {JUMP_TABLE_OFFSET(28), 0x16b5a5}, // 161998
-    {JUMP_TABLE_OFFSET(130), 0x16b459}, // 161B30
-    {JUMP_TABLE_OFFSET(126), 0x16b235}, // 161B20
-    {JUMP_TABLE_OFFSET(132), 0x16b46d}, // 161b38
-    {JUMP_TABLE_OFFSET(34), 0x16b5f5}, // 1619b0
-#else
-    {JUMP_TABLE_OFFSET(28), 0x16b231}, // 161998
-    {JUMP_TABLE_OFFSET(130), 0x16b0e5}, // 161B30
-    {JUMP_TABLE_OFFSET(126), 0x16aec1}, // 161B20
-    {JUMP_TABLE_OFFSET(132), 0x16b0f9}, // 161b38
-    {JUMP_TABLE_OFFSET(34), 0x16b281}, // 1619b0
-#endif
-};
-#endif
 
-#if 0
-u32 patch_tbl_rf[][2] =
-{
-    {JUMP_TABLE_OFFSET(28), 0x16b4c5}, // 161998
-    {JUMP_TABLE_OFFSET(130), 0x16b379}, // 161B30
-    {JUMP_TABLE_OFFSET(126), 0x16b155}, // 161B20
-    {JUMP_TABLE_OFFSET(132), 0x16b38d}, // 161b38
-    {JUMP_TABLE_OFFSET(34), 0x16b515}, // 1619b0
-};
-#endif
-#if 0
-u32 patch_tbl[18][2] =
-{
-    {0x0044, 0x00000002}, //hosttype
-    {0x0048, 0x00000060},
-#ifdef CONFIG_USB_BT
-    {0x004c, 0x00000040},
-#else
-    {0x004c, 0x00000046},
-#endif
-    {0x0050, 0x00000000}, //ipc base
-    {0x0054, 0x001a0000}, //buf base
-    {0x0058, 0x001a0140}, //desc base
-    {0x005c, 0x00000ee0}, //desc size
-    {0x0060, 0x001a1020}, //pkt base
-#ifdef CONFIG_USB_BT
-    {0x0064, 0x0001EFE0}, //pkt size
-#else
-    {0x0064, 0x000207e0}, //pkt size
-#endif
-    {0x0068, 0x00000008},
-    {0x006c, 0x00000040},
-    {0x0070, 0x00000040},
-    {0x0074, 0x00000020},
-    {0x0078, 0x00000000},
-    {0x007c, 0x00000040},
-    {0x0080, 0x00190000},
-    {0x0084, 0x0000fc00},//63kB
-    {0x0088, 0x0019fc00}
-};
-#endif
 
 u32 adaptivity_patch_tbl[][2] = {
 	{0x0004, 0x0000320A}, //linkloss_thd
@@ -936,25 +850,17 @@ u32 adaptivity_patch_tbl[][2] = {
 u32 patch_tbl[][2] ={
 {0x0044, 0x00000002}, //hosttype
 {0x0048, 0x00000060},
-#if 1//def CONFIG_USB_BT
 #ifdef CONFIG_USB_MSG_EP
 {0x004c, 0x00040050},
 #else
 {0x004c, 0x00000052},
-#endif
-#else
-{0x004c, 0x00000046},
 #endif
 {0x0050, 0x00000000}, //ipc base
 {0x0054, 0x00190000}, //buf base
 {0x0058, 0x00190140}, //desc base
 {0x005c, 0x00000ee0}, //desc size
 {0x0060, 0x00191020}, //pkt base
-#if 1//def CONFIG_USB_BT
 {0x0064, 0x0002EFE0}, //pkt size
-#else
-{0x0064, 0x000207e0}, //pkt size
-#endif
 {0x0068, 0x00000008},    //tx BK A-MPDU 8
 {0x006c, 0x00000040},    //tx BE A-MPDU 40
 {0x0070, 0x00000040},    //tx VI A-MPDU 40
@@ -993,24 +899,6 @@ u32 patch_tbl[][2] ={
 };
 
 
-#if 0
-u32 patch_tbl[][2] =
-{
-#ifdef CONFIG_PLATFORM_UBUNTU
-    {JUMP_TABLE_OFFSET(28), 0x16b5a5}, // 161998
-    {JUMP_TABLE_OFFSET(130), 0x16b459}, // 161B30
-    {JUMP_TABLE_OFFSET(126), 0x16b235}, // 161B20
-    {JUMP_TABLE_OFFSET(132), 0x16b46d}, // 161b38
-    {JUMP_TABLE_OFFSET(34), 0x16b5f5}, // 1619b0
-#else
-    {JUMP_TABLE_OFFSET(28), 0x16b231}, // 161998
-    {JUMP_TABLE_OFFSET(130), 0x16b0e5}, // 161B30
-    {JUMP_TABLE_OFFSET(126), 0x16aec1}, // 161B20
-    {JUMP_TABLE_OFFSET(132), 0x16b0f9}, // 161b38
-    {JUMP_TABLE_OFFSET(34), 0x16b281}, // 1619b0
-#endif
-};
-#endif
 
 u32 syscfg_tbl_pmic_u02[][2] = {
     {0x40040000, 0x00001AC8}, // 1) fix panic
@@ -1047,11 +935,9 @@ u32 syscfg_tbl[][2] = {
     {0x40500014, 0x00000101}, // 1)
     {0x40500018, 0x0000010d}, // 2)//bt only:10d ,bt combo and bt only sw:109
     {0x40500004, 0x00000010}, // 3) the order should not be changed
-    #if 1//CONFIG_PMIC_SETTING
     {0x50000000, 0x03220204}, // 2) pmic interface init
     {0x50019150, 0x00000002},
     {0x50017008, 0x00000000}, // 4) stop wdg
-    #endif /* CONFIG_PMIC_SETTING */
 };
 
 u32 sys_reboot_tbl[][2] = {
@@ -1059,24 +945,6 @@ u32 sys_reboot_tbl[][2] = {
     {0x50017008, 0x00000002},
 };
 
-#if 0
-u32 bt_config_tbl[][2] =
-{
-    {0x0016f000, 0xe0250793},
-    {0x40080000, 0x0008bd64},
-    #if 0
-    {0x0016f004, 0xe0052b00},
-    {0x40080004, 0x000b5570},
-    {0x0016f008, 0xe7b12b00},
-    {0x40080008, 0x000b5748},
-    {0x0016f00c, 0x001ad00e},
-    {0x4008000c, 0x000ac8f8},
-    #endif
-    {0x40080084, 0x0016f000}, // out
-    {0x40080080, 0x00000001}, // en
-    {0x40100058, 0x00000000}, // bypass
-};
-#endif
 
 u32 rf_tbl_masked[][3] = {
 	{0x40344058, 0x00800000, 0x00000000},// pll trx
@@ -1257,39 +1125,8 @@ static int patch_config(struct aic_usb_dev *usb_dev)
 		}
 
         return ret;
-#if 0
-    } else {
-        patch_num = sizeof(patch_tbl) / sizeof(u32) / 2;
-
-        for(cnt = 0; cnt < patch_num; cnt++) {
-            ret = rwnx_send_dbg_mem_write_req(usb_dev, patch_tbl[cnt][0], patch_tbl[cnt][1]);
-            if(ret) {
-            printk("%x write fail: %d\n", patch_tbl[cnt][0], ret);
-            break;
-            }
-        }
-        return ret;
-    }
-#endif
 }
 
-#if 0
-static int bt_config(struct aic_usb_dev *usb_dev)
-{
-    int trap_num = sizeof(bt_config_tbl) / sizeof(u32) / 2;
-    int ret, cnt;
-
-    printk("%s enter \r\n", __func__);
-    for(cnt = 0; cnt < trap_num; cnt++) {
-        ret = rwnx_send_dbg_mem_write_req(usb_dev, bt_config_tbl[cnt][0], bt_config_tbl[cnt][1]);
-        if(ret) {
-            printk("%x write fail: %d\n", bt_config_tbl[cnt][0], ret);
-            break;
-        }
-    }
-    return ret;
-}
-#endif
 
 static int get_paring_ids(char* c_paringids, int* i_paringids){
 	int i = 0;
@@ -1413,26 +1250,7 @@ int aicfw_download_fw_8800(struct aic_usb_dev *usb_dev){
                 }
             }
     
-#if 0
-            if(rwnx_plat_bin_fw_upload_android(usb_dev, FW_RAM_ADID_BASE_ADDR, FW_RF_ADID_BASE_NAME)) {
-                goto out_free_bus;
-            }
-    
-            if(rwnx_plat_bin_fw_upload_android(usb_dev, FW_RAM_PATCH_BASE_ADDR, FW_RF_PATCH_BASE_NAME)) {
-                goto out_free_bus;
-            }
-#endif
         } else if(testmode == FW_BLE_SCAN_WAKEUP_MODE){
-#if 0
-            paring_id = rwnx_atoli(paringid);
-            rwnx_plat_bin_fw_upload_android(usb_dev, RAM_FW_BLE_SCAN_WAKEUP_ADDR, FW_BLE_SCAN_WAKEUP_NAME);
-            rwnx_send_dbg_mem_write_req(usb_dev, 0x15FF00, 0x53454C42);//magic_num
-            rwnx_send_dbg_mem_write_req(usb_dev, 0x15FF04, ble_scan_wakeup_reboot_time);//reboot time
-            rwnx_send_dbg_mem_write_req(usb_dev, 0x15FF08, paring_id);
-            rwnx_send_dbg_mem_write_req(usb_dev, 0x15FF0c, paring_id);
-            rwnx_send_dbg_start_app_req(usb_dev, RAM_FW_BLE_SCAN_WAKEUP_ADDR, HOST_START_APP_AUTO);
-#endif
-#if 1
             paring_ids = (uint32_t*)kmalloc(sizeof(uint32_t) * 8, GFP_KERNEL);
             rwnx_plat_bin_fw_upload_android(usb_dev, RAM_FW_BLE_SCAN_WAKEUP_ADDR, FW_BLE_SCAN_WAKEUP_NAME);
             rwnx_send_dbg_mem_write_req(usb_dev, 0x15FF00, 0x53454C42);//magic_num
@@ -1444,7 +1262,6 @@ int aicfw_download_fw_8800(struct aic_usb_dev *usb_dev){
             }
             rwnx_send_dbg_start_app_req(usb_dev, RAM_FW_BLE_SCAN_WAKEUP_ADDR, HOST_START_APP_AUTO);
             kfree(paring_ids);
-#endif
             return -1;
 
         } else if(testmode == FW_BLE_SCAN_AD_FILTER_MODE){
@@ -1624,13 +1441,6 @@ int aicfw_download_fw_8800(struct aic_usb_dev *usb_dev){
             }
         }
     
-#if 0
-        if(testmode == FW_TEST_MODE){
-            if(rwnx_plat_bin_fw_upload_android(usb_dev, FW_PATCH_TEST_BASE_ADDR, FW_PATCH_TEST_BASE_NAME)) {
-                goto out_free_bus;
-            }
-        }
-#endif
     
         if (rwnx_plat_userconfig_upload_android(usb_dev, FW_USERCONFIG_NAME)){
             return -1;
@@ -1812,34 +1622,6 @@ static void aicwf_usb_disconnect(struct usb_interface *intf)
     kfree(usb_dev->bus_if);
     kfree(usb_dev);
 }
-#if 0
-static int aicwf_usb_suspend(struct usb_interface *intf, pm_message_t state)
-{
-    struct aic_usb_dev *usb_dev =
-        (struct aic_usb_dev *) usb_get_intfdata(intf);
-
-    aicwf_usb_state_change(usb_dev, USB_SLEEP_ST);
-    aicwf_bus_stop(usb_dev->bus_if);
-    return 0;
-}
-
-static int aicwf_usb_resume(struct usb_interface *intf)
-{
-    struct aic_usb_dev *usb_dev =
-        (struct aic_usb_dev *) usb_get_intfdata(intf);
-
-    if (usb_dev->state == USB_UP_ST)
-        return 0;
-
-    aicwf_bus_start(usb_dev->bus_if);
-    return 0;
-}
-
-static int aicwf_usb_reset_resume(struct usb_interface *intf)
-{
-    return aicwf_usb_resume(intf);
-}
-#endif
 static struct usb_device_id aicwf_usb_id_table[] = {
     {USB_DEVICE(USB_VENDOR_ID_AIC, USB_DEVICE_ID_AIC)},
     {USB_DEVICE(USB_VENDOR_ID_AIC, USB_DEVICE_ID_AIC_8801)},
