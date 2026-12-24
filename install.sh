@@ -5,7 +5,8 @@
 # Usage:  sudo bash install.sh
 set -eu
 cd "$(dirname "$0")"
-. ./dkms.conf
+# dkms.conf is also read by dkms itself; $kernelver in it is dkms's to fill in.
+set +u; . ./dkms.conf; set -u
 
 [ "$(id -u)" -eq 0 ] || { echo "run me with sudo" >&2; exit 1; }
 command -v dkms >/dev/null || { echo "dkms is required: pacman -S --needed dkms" >&2; exit 1; }
