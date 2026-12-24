@@ -584,13 +584,13 @@ void rwnx_tx_push(struct rwnx_hw *rwnx_hw, struct rwnx_txhdr *txhdr, int flags)
         sw_txhdr->desc.host.status_desc_addr = ((1<<31) | rwnx_hw->usb_env.txdesc_free_idx[0]);
         aicwf_usb_host_txdesc_push(&(rwnx_hw->usb_env), 0, (long)(skb));
         if((sw_txhdr->desc.host.flags & TXU_CNTRL_MGMT))
-		AICWFDBG(LOGINFO, "need cfm mgmt:%x,user_idx=%d, skb=%p sta_idx:%d\n",
+		AICWFDBG(LOGDEBUG, "need cfm mgmt:%x,user_idx=%d, skb=%p sta_idx:%d\n",
 			*(skb->data+sw_txhdr->headroom),
 			rwnx_hw->usb_env.txdesc_free_idx[0],
 			skb,
 			sw_txhdr->desc.host.staid);
 	else
-		AICWFDBG(LOGINFO, "need cfm ethertype:%8x,user_idx=%d, skb=%p sta_idx:%d\n",
+		AICWFDBG(LOGDEBUG, "need cfm ethertype:%8x,user_idx=%d, skb=%p sta_idx:%d\n",
 			sw_txhdr->desc.host.ethertype, 
 			rwnx_hw->usb_env.txdesc_free_idx[0], 
 			skb,
