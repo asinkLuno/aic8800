@@ -12,18 +12,16 @@ UPSTREAM_REF="main"
 
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 DEST="$REPO_DIR/firmware"
-API="https://api.github.com/repos/$UPSTREAM_REPO/git/trees/$UPSTREAM_REF?recursive=1"
-RAW="https://raw.githubusercontent.com/$UPSTREAM_REPO/$UPSTREAM_REF"
 
 [ $# -gt 0 ] || set -- aic8800DC aic8800D80
 
-command -v curl >/dev/null || { echo "curl is required" >&2; exit 1; }
+command -v gh >/dev/null || { echo "gh is required (pacman -S --needed github-cli)" >&2; exit 1; }
 command -v python3 >/dev/null || { echo "python3 is required" >&2; exit 1; }
 
 TREE="$(mktemp)"
-trap 'rm -f "$TREE"' EXIT
+trap 'rm -f "$TREE" "$TREE.list"' EXIT
 echo "fetching file list from $UPSTREAM_REPO@$UPSTREAM_REF ..."
-curl -fsSL "$API" -o "$TREE"
+gh api "repos/$UPSTREAM_REPO/git/trees/$UPSTREAM_REF?recursive=1" > "$TREE"
 
 for dir in "$@"; do
 	echo
@@ -42,15 +40,14 @@ PY
 
 	if [ ! -s "$TREE.list" ]; then
 		echo "  !! upstream has no fw/$dir -- skipped" >&2
-		rm -f "$TREE.list"
 		continue
 	fi
 
 	while read -r f; do
-		curl -fsSL -o "$DEST/$dir/$f" "$RAW/fw/$dir/$f"
+		gh api "repos/$UPSTREAM_REPO/contents/fw/$dir/$f?ref=$UPSTREAM_REF" \
+			--jq '.content' | base64 -d > "$DEST/$dir/$f"
 		printf '  %-38s %8s bytes\n' "$f" "$(stat -c%s "$DEST/$dir/$f")"
 	done < "$TREE.list"
-	rm -f "$TREE.list"
 done
 
 echo
