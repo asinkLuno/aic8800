@@ -1096,10 +1096,8 @@ static int rwnx_open(struct net_device *dev)
 
     //netif_carrier_off(dev);
 
-
-    skb_queue_head_init(&rwnx_vif->rx_queue);
-    netif_napi_add(dev, &rwnx_vif->napi, rwnx_rx_poll);
     netif_carrier_off(dev);
+
     netif_start_queue(dev);
 
     return error;
@@ -1223,10 +1221,9 @@ static int rwnx_close(struct net_device *dev)
     rwnx_hw->vif_table[rwnx_vif->vif_index] = NULL;
     spin_unlock_bh(&rwnx_hw->cb_lock);
 
-    /* No further frame can be queued now that the vif is unreachable */
-    netif_napi_del(&rwnx_vif->napi);
+    /* The NAPI stays registered for the device's lifetime; it is disabled by
+     * dev_deactivate() before ndo_stop runs. Drop anything still queued. */
     skb_queue_purge(&rwnx_vif->rx_queue);
-    spin_unlock_bh(&rwnx_hw->cb_lock);
 
     rwnx_chanctx_unlink(rwnx_vif);
 
@@ -1415,6 +1412,8 @@ static struct rwnx_vif *rwnx_interface_add(struct rwnx_hw *rwnx_hw,
     vif->wdev.iftype = type;
     vif->up = false;
     vif->ch_index = RWNX_CH_NOT_SET;
+    skb_queue_head_init(&vif->rx_queue);
+    netif_napi_add(ndev, &vif->napi, rwnx_rx_poll);
     memset(&vif->net_stats, 0, sizeof(vif->net_stats));
     vif->is_p2p_vif = 0;
 
