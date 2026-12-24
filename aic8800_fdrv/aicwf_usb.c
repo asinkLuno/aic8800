@@ -27,9 +27,9 @@ extern atomic_t aicwf_deinit_atomic;
 
 #include "uapi/linux/sched/types.h"
 
-int bustx_thread_prio = 1;
+int bustx_thread_prio = 0;
 module_param(bustx_thread_prio, int, 0);
-int busrx_thread_prio = 1;
+int busrx_thread_prio = 0;
 module_param(busrx_thread_prio, int, 0);
 
 bool aicwf_usb_rx_aggr = false;
@@ -566,12 +566,6 @@ int usb_bustx_thread(void *data)
 {
     struct aicwf_bus *bus = (struct aicwf_bus *)data;
     struct aic_usb_dev *usbdev = bus->bus_priv.usb;
-    int set_cpu_ret = 0;
-
-	AICWFDBG(LOGINFO, "%s the cpu is:%d\n", __func__, current->thread_info.cpu);
-    set_cpu_ret = set_cpus_allowed_ptr(current, cpumask_of(1));
-    AICWFDBG(LOGINFO, "%s set_cpu_ret is:%d\n", __func__, set_cpu_ret);
-	AICWFDBG(LOGINFO, "%s change cpu to:%d\n", __func__, current->thread_info.cpu);
 
 
 	if (bustx_thread_prio > 0) {
@@ -603,12 +597,6 @@ int usb_busrx_thread(void *data)
 {
     struct aicwf_rx_priv *rx_priv = (struct aicwf_rx_priv *)data;
     struct aicwf_bus *bus_if = rx_priv->usbdev->bus_if;
-    int set_cpu_ret = 0;
-    
-	AICWFDBG(LOGINFO, "%s the cpu is:%d\n", __func__, current->thread_info.cpu);
-    set_cpu_ret = set_cpus_allowed_ptr(current, cpumask_of(1));
-    AICWFDBG(LOGINFO, "%s set_cpu_ret is:%d\n", __func__, set_cpu_ret);
-	AICWFDBG(LOGINFO, "%s change cpu to:%d\n", __func__, current->thread_info.cpu);
 
 	if (busrx_thread_prio > 0) {
         sched_set_fifo_low(current);
